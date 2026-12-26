@@ -17,12 +17,16 @@
  */
 
 #include <time.h>
+#include <vector>
+#include <algorithm>
 #include "ScriptEditor.h"
 #include "machine.h"
 #include "EditorM.h"
 #include "praat_script.h"
 
 Thing_implement (Editor, DataGui, 0);
+
+static std::vector<Editor> theOpenEditors;
 
 #include "Prefs_define.h"
 #include "Editor_prefs.h"
@@ -72,6 +76,7 @@ static GuiMenuItem DataGuiMenu_addCommand_ (EditorMenu me, conststring32 itemTit
 	}
 	const int depth = (flags & GuiMenu_DEPTH_3) >> 16;   // the maximum depth in editor windows is 3
 	thy itemTitle = Melder_dup (itemTitle);
+	thy depth = depth;
 	if (depth > 0) {
 		/*
 			bikeshed choices for indented menu items
@@ -193,6 +198,7 @@ static GuiMenuItem EditorMenu_addCommandScript (EditorMenu me, conststring32 ite
 	if (itemTitle && itemTitle [0] != U'-')
 		itemTitle = Melder_cat (U"\u207A", itemTitle);
 	const int depth = (flags & GuiMenu_DEPTH_3) >> 16;   // the maximum depth in editor windows is 3
+	cmd -> depth = depth;
 	if (depth > 0) {
 		/*
 			bikeshed choices for indented menu items
@@ -304,6 +310,26 @@ void Editor_doMenuCommand (Editor me, conststring32 commandTitle, integer narg, 
 			}
 		}
 	}
+	/*
+		Layer 3 bilingual fallback: if English exact match failed and commandTitle is a localized Chinese alias,
+		resolve to canonical English (or match translated command title) and dispatch.
+	*/
+	conststring32 canonicalAlias = Melder_i18n_resolveScriptAlias (commandTitle);
+	for (int imenu = 1; imenu <= numberOfMenus; imenu ++) {
+		EditorMenu menu = my menus.at [imenu];
+		integer numberOfCommands = menu -> commands.size;
+		for (integer icommand = 1; icommand <= numberOfCommands; icommand ++) {
+			EditorCommand command = menu -> commands.at [icommand];
+			if (! command -> itemTitle)
+				continue;
+			if ((canonicalAlias && str32equ (canonicalAlias, command -> itemTitle.get())) ||
+				Melder_i18n_matchesTranslation (commandTitle, command -> itemTitle.get()))
+			{
+				command -> commandCallback (command -> sender, command, nullptr, narg, args, arguments, interpreter);
+				return;
+			}
+		}
+	}
 	Melder_assert (my classInfo);
 	Melder_throw (U"Command not available in ", my classInfo -> className, U".");
 }
@@ -311,6 +337,7 @@ void Editor_doMenuCommand (Editor me, conststring32 commandTitle, integer narg, 
 /********** class Editor **********/
 
 void structEditor :: v9_destroy () noexcept {
+	theOpenEditors.erase (std::remove (theOpenEditors.begin (), theOpenEditors.end (), this), theOpenEditors.end ());
 	MelderAudio_stopPlaying (MelderAudio_IMPLICIT);
 	/*
 		The following command must be performed before the shell is destroyed.
@@ -541,8 +568,33 @@ static void gui_window_cb_goAway (Editor me) {
 	my v_goAway ();
 }
 
+void structEditor :: v_languageChanged () {
+	for (integer imenu = 1; imenu <= our menus.size; imenu ++) {
+		EditorMenu menu = our menus.at [imenu];
+		if (menu -> menuWidget && menu -> menuTitle)
+			GuiMenu_setTitle (menu -> menuWidget, menu -> menuTitle.get());
+		for (integer icmd = 1; icmd <= menu -> commands.size; icmd ++) {
+			EditorCommand cmd = menu -> commands.at [icmd];
+			if (cmd -> itemWidget && cmd -> itemTitle) {
+				conststring32 rawTitle = (cmd -> depth > 0)
+					? Melder_cat (U"      ", cmd -> itemTitle.get())
+					: cmd -> itemTitle.get();
+				GuiMenuItem_setText (cmd -> itemWidget, rawTitle);
+			}
+		}
+	}
+}
+
+void Editors_languageChanged () {
+	for (Editor ed : theOpenEditors) {
+		if (ed)
+			ed -> v_languageChanged ();
+	}
+}
+
 void praat_addCommandsToEditor (Editor me);
 void Editor_init (Editor me, int x, int y, int width, int height, conststring32 title, Daata data) {
+	theOpenEditors.push_back (me);
 	DataGui_init (me, data, true, me);   // I am my own boss! BUG: check editability
 	/*
 		Zero widths are taken from the preferences.
@@ -621,7 +673,9 @@ void Editor_init (Editor me, int x, int y, int width, int height, conststring32 
 		bottom += Machine_getTitleBarHeight ();
 	#endif
 	my windowForm = GuiWindow_create (left, top, width, height, 450, 350, title,
-			gui_window_cb_goAway, me, my v_canFullScreen () ? GuiWindow_FULLSCREEN : 0);
+			gui_window_cb_goAway, me,
+			(my v_canFullScreen () ? GuiWindow_FULLSCREEN : 0) |
+			(my v_canBeTranslucentShell () ? GuiWindow_TRANSLUCENT_SHELL : 0));
 	Thing_setName (me, title);
 
 	/*

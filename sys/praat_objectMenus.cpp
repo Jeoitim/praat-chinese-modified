@@ -27,6 +27,8 @@
 #include "GraphicsP.h"
 #include "DemoEditor.h"
 #include "praat_translate.h"
+#include "PreferencesDialog.h"
+#include "Editor.h"
 #include "praat_python.h"
 #include "PythonScriptEditor.h"
 #include "PreferencesDialog.h"
@@ -176,10 +178,10 @@ DIRECT (PRAAT__BilingualTable) {
 		MelderInfo_writeLine (U"【第一部分：按类别排列 (Sorted by Category)】\n");
 		
 		MelderInfo_writeLine (U"一、 核心语音学与声学");
-		MelderInfo_writeLine (U"  Pitch                 ===>  音高（及其派生：Pitch floor 音高下限 / Pitch ceiling 音高上限）");
+		MelderInfo_writeLine (U"  Pitch                 ===>  基频（及其派生：Pitch floor 基频下限 / Pitch ceiling 基频上限）");
 		MelderInfo_writeLine (U"  Intensity             ===>  音强");
 		MelderInfo_writeLine (U"  Formant               ===>  共振峰");
-		MelderInfo_writeLine (U"  Spectrogram           ===>  声谱图");
+		MelderInfo_writeLine (U"  Spectrogram           ===>  语图");
 		MelderInfo_writeLine (U"  Spectrum              ===>  频谱");
 		MelderInfo_writeLine (U"  Pulses                ===>  脉冲");
 		MelderInfo_writeLine (U"  Harmonicity           ===>  谐噪比");
@@ -219,15 +221,15 @@ DIRECT (PRAAT__BilingualTable) {
 		MelderInfo_writeLine (U"");
 		
 		MelderInfo_writeLine (U"四、 层级衍生对象与各种特殊视图");
-		MelderInfo_writeLine (U"  PitchTier             ===>  音高层");
+		MelderInfo_writeLine (U"  PitchTier             ===>  基频层");
 		MelderInfo_writeLine (U"  IntensityTier         ===>  音强层");
 		MelderInfo_writeLine (U"  DurationTier          ===>  时长层");
 		MelderInfo_writeLine (U"  AmplitudeTier         ===>  振幅层");
 		MelderInfo_writeLine (U"  FormantGrid           ===>  共振峰网格");
 		MelderInfo_writeLine (U"  KlattGrid             ===>  KlattGrid（声学合成专用）");
 		MelderInfo_writeLine (U"  Cochleagram           ===>  耳蜗图");
-		MelderInfo_writeLine (U"  BarkSpectrogram       ===>  巴克声谱图 / Bark声谱图");
-		MelderInfo_writeLine (U"  MelSpectrogram        ===>  Mel 声谱图");
+		MelderInfo_writeLine (U"  BarkSpectrogram       ===>  巴克语图 / Bark语图");
+		MelderInfo_writeLine (U"  MelSpectrogram        ===>  Mel 语图");
 		MelderInfo_writeLine (U"  PowerCepstrogram      ===>  倒谱图");
 		MelderInfo_writeLine (U"");
 		
@@ -251,7 +253,7 @@ DIRECT (PRAAT__BilingualTable) {
 		MelderInfo_writeLine (U"  Artword               ===>  发音词");
 		MelderInfo_writeLine (U"  Aspiration            ===>  送气");
 		MelderInfo_writeLine (U"  Autocorrelation       ===>  自相关");
-		MelderInfo_writeLine (U"  BarkSpectrogram       ===>  巴克声谱图 / Bark声谱图");
+		MelderInfo_writeLine (U"  BarkSpectrogram       ===>  巴克语图 / Bark语图");
 		MelderInfo_writeLine (U"  Boundary              ===>  边界");
 		MelderInfo_writeLine (U"  Breathiness           ===>  气声");
 		MelderInfo_writeLine (U"  BSS (Blind source separation) ===> 盲源分离");
@@ -280,12 +282,12 @@ DIRECT (PRAAT__BilingualTable) {
 		MelderInfo_writeLine (U"  LPC (Linear Predictive Coding) ===> LPC / 线性预测编码");
 		MelderInfo_writeLine (U"  Ltas (Long-term average spectrum) ===> 长期平均谱");
 		MelderInfo_writeLine (U"  Manipulation          ===>  操控对象");
-		MelderInfo_writeLine (U"  MelSpectrogram        ===>  Mel 声谱图");
+		MelderInfo_writeLine (U"  MelSpectrogram        ===>  Mel 语图");
 		MelderInfo_writeLine (U"  MFCC                  ===>  倒谱系数 (MFCC)");
 		MelderInfo_writeLine (U"  Multidimensional scaling ===> 多维标度分析");
 		MelderInfo_writeLine (U"  Open phase            ===>  开放相位");
-		MelderInfo_writeLine (U"  Pitch                 ===>  音高（及其派生：Pitch floor 音高下限 / Pitch ceiling 音高上限）");
-		MelderInfo_writeLine (U"  PitchTier             ===>  音高层");
+		MelderInfo_writeLine (U"  Pitch                 ===>  基频（及其派生：Pitch floor 基频下限 / Pitch ceiling 基频上限）");
+		MelderInfo_writeLine (U"  PitchTier             ===>  基频层");
 		MelderInfo_writeLine (U"  Point tier            ===>  点层");
 		MelderInfo_writeLine (U"  PointProcess          ===>  点过程");
 		MelderInfo_writeLine (U"  PowerCepstrogram      ===>  倒谱图");
@@ -293,7 +295,7 @@ DIRECT (PRAAT__BilingualTable) {
 		MelderInfo_writeLine (U"  Pulses                ===>  脉冲");
 		MelderInfo_writeLine (U"  Shepard tone          ===>  谢泼德音");
 		MelderInfo_writeLine (U"  Spectral tilt         ===>  频谱倾斜");
-		MelderInfo_writeLine (U"  Spectrogram           ===>  声谱图");
+		MelderInfo_writeLine (U"  Spectrogram           ===>  语图");
 		MelderInfo_writeLine (U"  Spectrum              ===>  频谱");
 		MelderInfo_writeLine (U"  TableOfReal           ===>  实数表");
 		MelderInfo_writeLine (U"  Tableau grammars      ===>  表格语法（用于优选论 OT）");
@@ -313,6 +315,7 @@ DIRECT (PRAAT__BilingualTable) {
 static GuiMenu praatMenu, editMenu, windowMenu, newMenu, readMenu, goodiesMenu, preferencesMenu, technicalMenu, applicationHelpMenu, helpMenu;
 
 void praat_languageChanged () {
+	g_melder_translate = (g_language_choice == 0 ? nullptr : praat_translate);
 	if (praatMenu)           GuiMenu_setTitle (praatMenu,           U"Praat");
 	if (editMenu)            GuiMenu_setTitle (editMenu,            U"Edit");
 	if (windowMenu)          GuiMenu_setTitle (windowMenu,          U"Window");
@@ -322,14 +325,19 @@ void praat_languageChanged () {
 	if (applicationHelpMenu) GuiMenu_setTitle (applicationHelpMenu, U"Help");
 	praat_picture_languageChanged ();
 	praat_refreshObjectsWindowLanguage ();
+	PreferencesDialog_languageChanged ();
+	praat_chineseAbout_languageChanged ();
+	Editors_languageChanged ();
+	GuiI18n_refreshAll ();
 	for (integer i = 1; i <= praat_getNumberOfMenuCommands (); i ++) {
 		Praat_Command command = praat_getMenuCommand (i);
 		if (! command || ! command -> button || ! command -> title || command -> title [0] == U'-')
 			continue;
+		conststring32 rawTitle = command -> script ? Melder_cat (U"\u207A", command -> title.get()) : command -> title.get();
 		if (Thing_isa (command -> button, classGuiMenuItem))
-			GuiMenuItem_setText ((GuiMenuItem) command -> button, command -> title.get());
+			GuiMenuItem_setText ((GuiMenuItem) command -> button, rawTitle);
 		else if (Thing_isa (command -> button, classGuiButton))
-			GuiButton_setText ((GuiButton) command -> button, command -> title.get());
+			GuiButton_setText ((GuiButton) command -> button, rawTitle);
 	}
 	praat_updateSelection ();
 }
@@ -360,6 +368,12 @@ GuiMenu praat_objects_resolveMenu (conststring32 menu) {
 DIRECT (PRAAT__About) {
 	PRAAT
 		praat_showLogo ();
+	PRAAT_END
+}
+
+DIRECT (PRAAT__AboutChineseEdition) {
+	PRAAT
+		praat_showChineseAbout ();
 	PRAAT_END
 }
 
@@ -985,12 +999,12 @@ void praat_show () {
 
 void praat_addFixedButtons (GuiWindow window) {
 	praat_addFixedButtonCommand (window, U"Rename...", MODIFY_Rename, 8, 76);
-	praat_addFixedButtonCommand (window, U"Copy...", NEW1_Copy, 98, 76);
+	praat_addFixedButtonCommand (window, U"Copy...", NEW1_Copy, 104, 76);
 	praat_addFixedButtonCommand (window, U"Inspect",
 			PRAAT__Inspect, 8, 42);
-	praat_addFixedButtonCommand (window, U"Info", INFO_Info, 98, 42);
+	praat_addFixedButtonCommand (window, U"Info", INFO_Info, 104, 42);
 	praat_addFixedButtonCommand (window, U"Remove", PRAAT_Remove, 8, 8);
-	praat_addFixedButtonCommand (window, U"Bilingual", PRAAT__BilingualTable, 98, 8);
+	praat_addFixedButtonCommand (window, U"Bilingual", PRAAT__BilingualTable, 104, 8);
 	praat_sensitivizeFixedButtonCommand (U"Bilingual", true);
 }
 
@@ -1111,6 +1125,8 @@ void praat_addMenus (GuiWindow window) {
 	MelderString_append (& itemTitle_about, U"About ", Melder_upperCaseAppName());
 	praat_addMenuCommand (U"Objects", U"Praat", itemTitle_about.string, nullptr, GuiMenu_UNHIDABLE,
 			PRAAT__About);
+	praat_addMenuCommand (U"Objects", U"Praat", U"About Chinese Edition...", nullptr, GuiMenu_UNHIDABLE | GuiMenu_NO_API,
+			PRAAT__AboutChineseEdition);
 	#ifdef macintosh
 		#if cocoa
 			/*
@@ -1247,6 +1263,8 @@ void praat_addMenus2 () {
 			nullptr, 'M' | GuiMenu_NO_API, PRAAT__SearchManual);
 	praat_addMenuCommand (U"Objects", U"ApplicationHelp", itemTitle_about.string,
 			nullptr, GuiMenu_UNHIDABLE, PRAAT__About);
+	praat_addMenuCommand (U"Objects", U"ApplicationHelp", U"About Chinese Edition...",
+			nullptr, GuiMenu_UNHIDABLE | GuiMenu_NO_API, PRAAT__AboutChineseEdition);
 
 	Gui_setOpenDocumentCallback (cb_openDocument, cb_finishedOpeningDocuments);
 }

@@ -24,7 +24,7 @@
 .\build-windows.ps1
 ```
 
-可用 `-Jobs 4` 调整并行数量，或用 `-PackageDirectory` 指定新输出目录。可执行文件先生成到 `build`，完整包默认位于 `dist/PraatChineseModified-7.0.02-modified`。保留整包资源后运行 `PraatChineseModified.exe`。
+可用 `-Jobs 4` 调整并行数量，或用 `-PackageDirectory` 指定新输出目录。可执行文件先生成到 `build`，完整包默认位于 `dist/PraatChineseModified-7.0.03-modified`。保留整包资源后运行 `PraatChineseModified.exe`。
 
 CI 使用 MSYS2 CLANG64 的工具链，并以 `x64v1` 为目标。修改版不使用原参考安装包的 `setup.exe`，也不向 `C:\scrpt` 部署脚本。
 
@@ -60,7 +60,7 @@ python3 --version
 bash build-macos.sh
 ```
 
-构建脚本从 Praat 官方发行库获取与 `main/main_Praat.h` 版本一致的 Xcode 工程。7.0.02 模板有校验和检查。适配工具将汉化、Python、设置窗口和本项目新增模块加入源码编译阶段，使用 C++17，再构建 arm64 与 x86_64 通用应用。
+构建脚本从 Praat 官方发行库获取与 `main/main_Praat.h` 版本一致的 Xcode 工程。7.0.03 模板有校验和检查。适配工具将汉化、Python、设置窗口和本项目新增模块加入源码编译阶段，使用 C++17，再构建 arm64 与 x86_64 通用应用。
 
 只构建当前架构时可设置：
 
@@ -72,7 +72,7 @@ PRAAT_MAC_ARCHS=arm64 JOBS=4 bash build-macos.sh
 
 ## 5. 全部增强脚本的适配范围
 
-本次参考公众号“实验语音学与praat软件”提供的汉化修改版 6.0 安装包。随包提供 91 份增强脚本。逐文件适配记录见 [script-platforms.json](../assets/legacy/script-platforms.json)，6.0 原文件校验记录见 [reference-6.0.json](../assets/legacy/reference-6.0.json)。
+本次参考公众号“实验语音学与praat软件”提供的汉化修改版 6.1 安装包。随包提供 91 份增强脚本。逐文件适配记录见 [script-platforms.json](../assets/legacy/script-platforms.json)，[6.1 校验记录](../assets/legacy/reference-6.1.json)列出相对[6.0 基线](../assets/legacy/reference-6.0.json)变化的脚本。6.1 新增的独立系统声音录制工具未随包分发。
 
 - 所有脚本的文件路径改用 `/`；国际音标的反斜杠转义保留。
 - 绘图脚本在 Windows 导出 600 dpi PNG，在 Linux / macOS 导出 PDF，代替固定使用 Windows 专用 EMF。原来以 `.xls` 命名的表格仍为制表符分隔文本，可用表格软件导入。

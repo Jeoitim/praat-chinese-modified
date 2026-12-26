@@ -4,19 +4,15 @@
 
 ## 1. 发布版本怎么命名
 
-推荐首个修改版 tag：`v7.0.02-jeoitim.1`。其中 `7.0.02` 是 Praat 基础版本，`jeoitim.1` 是本项目的第一版修改。这个命名与原 Praat 和 KasumiKitsune 的 tag 分开。
+修改版 tag 示例为 `v7.0.03-jeoitim.1`。其中 `7.0.03` 是 Praat 基础版本，`jeoitim.1` 是该基础版本的第一次修改。这个命名与原 Praat 和 KasumiKitsune 的 tag 分开。
 
-同一基础版本的修复递增修订号，例如 `v7.0.02-jeoitim.2`。上游切换到新 Praat 版本后，再更新基础部分。首次公开测试可使用 `v7.0.02-jeoitim.1-rc.1`，并在 GitHub 标记为 prerelease。
+同一基础版本的修复递增修订号，例如 `v7.0.03-jeoitim.2`。上游切换到新 Praat 版本后，再更新基础部分。首次公开测试可使用 `v7.0.03-jeoitim.1-rc.1`，并在 GitHub 标记为 prerelease。
 
-每次发版应记录 tag、修改提交、上游基线提交、编译工具链和文件 SHA-256。程序关于页目前显示基础版本 7.0.02，发行修订号需要在 Release 标题及说明中写清楚。
+每次发版应记录 tag、修改提交、上游基线提交、编译工具链和文件 SHA-256。关于页显示基础版本 7.0.03，检查更新窗口使用完整发行版本号。两者应与 Release 标题及说明一致。
 
 ## 2. 构建与草稿发布流程
 
-`build-cross-platform.yml` 在开发分支更新和 PR 中构建 Windows x64、Linux x64 与 macOS 通用应用，并检查脚本、资源及代表性功能。下载构建产物时应保留完整资源目录。
-
-`release.yml` 仅手动触发，要求已有的修改版 tag。三平台构建成功后，流程附上完整运行包、源码和校验和，创建新的草稿 Release。它不自动创建 tag，不公开草稿，也不覆盖已有 Release 附件。
-
-维护者创建并推送 tag 后，可在 Actions 中运行 Prepare modified release，选择包含流程文件的开发分支并填写 tag。发布说明优先读取 `docs/release-notes-<tag>.md`。公开之前应复核平台构建结果、解压后的资源与实际语音素材，并为各平台写清验证范围。
+普通分支与 PR 只做本地验证。发布工作流由修改版 tag 或手动选择已有 tag 启动，再调用三平台构建与验证流程。草稿说明来自对应版本的发行说明文件，正式公开需另行操作。
 
 ## 3. 首次发布步骤
 
@@ -28,7 +24,7 @@
 git switch jeoitim-modified
 git status --short
 git log -1 --oneline
-git push origin jeoitim-modified
+git pull --ff-only origin jeoitim-modified
 ```
 
 仓库默认开发分支为 `jeoitim-modified`。发行 tag 应从该分支上已验证的修改提交创建；使用其他分支工作时，先确认 tag 指向的内容属于修改版。
@@ -39,7 +35,7 @@ git push origin jeoitim-modified
 .\build-windows.ps1
 ```
 
-关闭占用同一路径的程序后再构建。检查 `dist/PraatChineseModified-7.0.02-modified`，至少应包含：
+关闭占用同一路径的程序后再构建。检查 `dist/PraatChineseModified-7.0.03-modified`，至少应包含：
 
 ```text
 PraatChineseModified.exe
@@ -70,7 +66,7 @@ gpl-3.0.txt
 下面示例使用首个正式修改版 tag。若它已经存在，应选择下一修订号。
 
 ```powershell
-$releaseTag = 'v7.0.02-jeoitim.1'
+$releaseTag = 'v7.0.03-jeoitim.1'
 git tag -a $releaseTag -m "Praat 修改版 $releaseTag"
 git push origin $releaseTag
 
@@ -79,7 +75,7 @@ New-Item -ItemType Directory -Path $releaseFolder -Force | Out-Null
 
 $runtimeZip = Join-Path $releaseFolder "PraatChineseModified-$releaseTag-Windows-x64.zip"
 $sourceZip = Join-Path $releaseFolder "PraatChineseModified-$releaseTag-source.zip"
-Compress-Archive -LiteralPath 'dist/PraatChineseModified-7.0.02-modified' -DestinationPath $runtimeZip
+Compress-Archive -LiteralPath 'dist/PraatChineseModified-7.0.03-modified' -DestinationPath $runtimeZip
 git archive --format=zip --prefix=PraatChineseModified-source/ "--output=$sourceZip" $releaseTag
 
 $checksumFile = Join-Path $releaseFolder 'SHA256SUMS.txt'
@@ -92,7 +88,7 @@ $checksumLines = Get-FileHash -LiteralPath $runtimeZip,$sourceZip -Algorithm SHA
 
 ### 3.4 先创建草稿 Release
 
-编辑 `docs/release-notes-v7.0.02-jeoitim.1.md`，确认内容与实际验证范围一致。然后执行：
+编辑 `docs/release-notes-v7.0.03-jeoitim.1.md`，确认内容与实际验证范围一致。然后执行：
 
 ```powershell
 gh release create $releaseTag $runtimeZip $sourceZip $checksumFile `
@@ -100,7 +96,7 @@ gh release create $releaseTag $runtimeZip $sourceZip $checksumFile `
   --verify-tag `
   --draft `
   --title "Praat 修改版 $releaseTag" `
-  --notes-file docs/release-notes-v7.0.02-jeoitim.1.md
+  --notes-file docs/release-notes-v7.0.03-jeoitim.1.md
 ```
 
 候选版在创建时再加 `--prerelease`。`--verify-tag` 要求 tag 已在远程存在，防止 CLI 自动在默认分支创建另一个 tag。
@@ -169,3 +165,13 @@ Windows 使用 MinGW-w64 / MSYS2，Linux 使用 GTK 与系统音频库，macOS �
 每个平台应使用独立检出或构建目录，避免复用其他平台的目标文件。发布正式 macOS 包时，需要维护者自己的签名与公证；Linux 包需要检查目标发行版的库依赖。Windows ARM64 和其他架构尚无本项目验证记录，不应将 x64 辅助工具视作其他架构的原生实现。
 
 界面适配和算法测试分开记录：GTK/Cocoa 的外观不会自动获得 Win32 的现代控件样式。麦克风、摄像头、回环音源和桌面录制需有实际设备记录后再声明支持。
+
+## 6. 2026-12-26 同步与术语复核
+
+同步从 modern 的 17b9c1d82 到 3c9099348，修改版原主线为 47503fd5c。双方共同改动 16 个文件。8 个冲突文件中，README 和发布工作流沿用本仓库，版本头保留程序名，Meson 保留本地模块，GuiShell 和翻译引擎接入上游语言切换，Ui 保留说明行完整高度，Whisper 采用上游等效宏。另核对自动合并的便携目录、脚本变量、菜单、更新链接与关于页。
+
+贝先明、向柠提供的汉化和自定义内容来自公众号“实验语音学与praat软件”的源码与安装包。以 6.1 声音编辑器用词为准，在 localization/贝先明优先术语.json 中逐条维护。该文件也包括修改版窗口标题和兼容别名对应的译文。菜单标题与命令各有独立键，避免按二进制字符串邻接顺序推断对应关系。测量用语采用“语图、基频、音强”，手册关于感知音高的描述保留。
+
+修改词表后执行 python tools/build_bei_terms.py，再用 python tools/build_bei_terms.py --check 检查。生成的 sys/praat_bei_terms.inc 随源码保存。上游 TSV 和嵌入表先加载，修改版词表最后覆盖显示文本，保留脚本原命令和已登记的旧译名。新词条同步检查简体、繁体、英文以及“常用”菜单。
+
+Windows 上通过 tests/chinese/run_analysis_controls.py 检查独立测试进程中的菜单与复选框状态，参数为测试包可执行文件。另用 run_editor_measurements.py 检查双选区及 TextGrid 长于 Sound 时移出和移回声音范围的语图提取，run_analysis_regressions.py 检查新旧结果统计。测试只用专用验证目录和合成样本。

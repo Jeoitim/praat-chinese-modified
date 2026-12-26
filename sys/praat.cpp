@@ -17,6 +17,7 @@
  */
 
 #include "melder.h"
+#include <string>
 #include <stdarg.h>
 #if defined (UNIX) || defined (macintosh)
 	#include <sys/types.h>
@@ -147,25 +148,97 @@ static void gui_cb_topButton_open (Thing /* boss */, GuiButtonEvent /* event */)
 	}
 }
 
-static void gui_cb_topButton_save (Thing /* boss */, GuiButtonEvent /* event */) {
+static bool praat_saveWorkspaceAsCollection (GuiShell optionalParent = nullptr) {
+	if (! theCurrentPraatObjects || theCurrentPraatObjects -> n <= 0)
+		return false;
+
+	GuiShell dialogParent = optionalParent ? optionalParent : theCurrentPraatApplication -> topShell;
+
+	for (integer iobject = 1; iobject <= theCurrentPraatObjects -> n; iobject ++) {
+		Daata object = (Daata) theCurrentPraatObjects -> list [iobject]. object;
+		if (object && ! Data_canWriteBinary (object)) {
+			Melder_flushError (U"Cannot save workspace as .Collection: object \"",
+				Thing_getName (object), U"\" (class ", Thing_className (object),
+				U") cannot be written to a binary file.");
+			return false;
+		}
+	}
+
+	autostring32 chosenPath = GuiFileSelect_getOutfileName (
+		dialogParent,
+		praat_translate (U"Save workspace as .Collection file"),
+		U"workspace.Collection"
+	);
+	if (! chosenPath || chosenPath [0] == U'\0')
+		return false;
+
+	autoMelderString filePath;
+	MelderString_copy (& filePath, chosenPath.get());
+	const bool appendedSuffix =
+		! Melder_endsWith_caseAware (filePath.string, U".Collection") &&
+		! Melder_endsWith_caseAware (filePath.string, U".collection");
+	if (appendedSuffix)
+		MelderString_append (& filePath, U".Collection");
+
+	structMelderFile file { };
+	structMelderFile tempFile { };
 	try {
-		if (praat_actions_canExecute (U"Save as WAV file..."))
-			praat_actions_executeByName (U"Save as WAV file...");
-		else if (praat_actions_canExecute (U"Save as text file..."))
-			praat_actions_executeByName (U"Save as text file...");
-		else if (praat_actions_canExecute (U"Save as tab-separated file..."))
-			praat_actions_executeByName (U"Save as tab-separated file...");
-		else if (praat_actions_canExecute (U"Save as short text file..."))
-			praat_actions_executeByName (U"Save as short text file...");
-		else if (praat_actions_canExecute (U"Save as binary file..."))
-			praat_actions_executeByName (U"Save as binary file...");
-		else
-			praat_doMenuCommand (U"Save as text file...", nullptr, nullptr);
-		praat_updateSelection ();
+		Melder_pathToFile (filePath.string, & file);
+		#if defined (_WIN32)
+			if (appendedSuffix && MelderFile_exists (& file)) {
+				HWND ownerHwnd = (dialogParent && dialogParent -> d_xmShell)
+					? dialogParent -> d_xmShell -> window
+					: nullptr;
+				autoMelderString prompt;
+				MelderString_copy (& prompt, praat_translate (U"File already exists:\n"), filePath.string,
+					praat_translate (U"\n\nDo you want to replace it?"));
+				int ans = MessageBoxW (ownerHwnd, Melder_peek32toW (prompt.string),
+					Melder_peek32toW (praat_translate (U"Confirm Save As")),
+					MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2);
+				if (ans != IDYES)
+					return false;
+			}
+		#endif
+
+		autoMelderString tempPath;
+		MelderString_copy (& tempPath, filePath.string, U".tmp.", Melder_integer (
+			#if defined (_WIN32)
+				(integer) GetCurrentProcessId ()
+			#else
+				(integer) getpid ()
+			#endif
+		));
+		Melder_pathToFile (tempPath.string, & tempFile);
+
+		autoCollection set = Collection_create ();
+		for (integer iobject = 1; iobject <= theCurrentPraatObjects -> n; iobject ++) {
+			Daata object = (Daata) theCurrentPraatObjects -> list [iobject]. object;
+			if (object)
+				set -> addItem_ref (object);
+		}
+		Data_writeToBinaryFile (set.get(), & tempFile);
+
+		#if defined (_WIN32)
+			autostringW fromW = Melder_32toW_fileSystem (MelderFile_peekPath (& tempFile));
+			autostringW toW = Melder_32toW_fileSystem (MelderFile_peekPath (& file));
+			if (! MoveFileExW (fromW.get(), toW.get(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+				Melder_throw (U"Cannot replace target file ", & file, U".");
+		#else
+			MelderFile_moveAndOrRename (& tempFile, & file);
+		#endif
+		return true;
 	} catch (MelderError) {
+		MelderFile_delete (& tempFile);
 		Melder_flushError ();
+		return false;
 	}
 }
+
+static void gui_cb_topButton_save (Thing /* boss */, GuiButtonEvent /* event */) {
+	praat_saveWorkspaceAsCollection ();
+}
+
+static void praat_quitDialog_languageChanged ();
 
 void praat_refreshObjectsWindowLanguage () {
 	if (praatLabel_objects)
@@ -175,13 +248,14 @@ void praat_refreshObjectsWindowLanguage () {
 	if (praatButton_open)
 		GuiButton_setText (praatButton_open, praat_translate (U"Open..."));
 	if (praatButton_save)
-		GuiButton_setText (praatButton_save, praat_translate (U"Save"));
+		GuiButton_setText (praatButton_save, praat_translate (U"Save Project"));
+	praat_quitDialog_languageChanged ();
 }
 
 void praat_updateTopButtons () {
 	if (praatButton_save) {
-		bool hasSelection = (theCurrentPraatObjects && theCurrentPraatObjects -> totalSelection > 0);
-		GuiThing_setSensitive (praatButton_save, hasSelection);
+		bool hasObjects = (theCurrentPraatObjects && theCurrentPraatObjects -> n > 0);
+		GuiThing_setSensitive (praatButton_save, hasObjects);
 	}
 }
 
@@ -714,9 +788,9 @@ static void gui_cb_list_contextMenu (Thing /* boss */, GuiList_ContextMenuEvent 
 
 	AppendMenuW (hMenu, MF_SEPARATOR, 0, nullptr);
 
-	// 11. Remove (删除)
+	// 11. Remove (移除)
 	UINT flagRemove = (canRemove ? MF_STRING : (MF_STRING | MF_GRAYED | MF_DISABLED));
-	AppendMenuW (hMenu, flagRemove, CMD_REMOVE, isEnglish ? L"Remove" : L"删除");
+	AppendMenuW (hMenu, flagRemove, CMD_REMOVE, isEnglish ? L"Remove" : L"移除");
 
 	// Set Menu Icons
 	HBITMAP bmpViewEdit   = createMenuIcon (L"\uE70F", canViewEdit ? RGB (0, 103, 192) : RGB (156, 163, 175));
@@ -914,9 +988,9 @@ static void praat_exit (int exit_code) {
 		trace (U"save the preferences");
 		Melder_assert (str32equ (Melder_double (1.5), U"1.5"));   // refuse to write the preferences if the locale is wrong (even if tracing is on)
 		Preferences_write_i (& prefsFile7);
-		if (Melder_appVersion() < 8000) {   // allow the concurrent use of Praat 6 and 7, until Praat 8
+		if (Melder_appVersion() >= 8000) {   // allow the concurrent use of Praat 6 and 7, until Praat 8
 			if (MelderFile_readable (& prefsFile7))   // If successful in writing the modern (Praat 7/8) settings file...
-				MelderFile_delete (& prefsFile5);   // ... then delete the obsolete (Praat 6) settings file.
+				MelderFile_delete (& prefsFile5);   // ... then delete the obsolete (Praat 5/6) settings file.
 		}
 
 		trace (U"save the script buttons");
@@ -932,9 +1006,9 @@ static void praat_exit (int exit_code) {
 				praat_saveAddedActions (& buffer);
 				praat_saveToggledActions (& buffer);
 				MelderFile_writeText_i (& buttonsFile7, buffer.string, kMelder_textOutputEncoding::ASCII_THEN_UTF16);
-				if (Melder_appVersion() < 8000) {   // allow the concurrent use of Praat 6 and 7, until Praat 8
+				if (Melder_appVersion() >= 8000) {   // allow the concurrent use of Praat 6 and 7, until Praat 8
 					if (MelderFile_readable (& buttonsFile7))   // If successful in writing the modern (Praat 7/8) buttons file...
-						MelderFile_delete (& buttonsFile5);   // ... then delete the obsolete (Praat 6) buttons file.
+						MelderFile_delete (& buttonsFile5);   // ... then delete the obsolete (Praat 5/6) buttons file.
 				}
 			} catch (MelderError) {
 				Melder_clearError ();
@@ -1224,6 +1298,24 @@ static int publishProc (autoDaata me) {
 static GuiDialog theQuitDialog;
 static GuiLabel theQuitLabel1;
 static GuiLabel theQuitLabel2;
+static GuiButton theQuitHelpButton;
+static GuiButton theQuitCancelButton;
+static GuiButton theQuitSaveButton;
+static GuiButton theQuitDirectButton;
+
+static void praat_quitDialog_languageChanged () {
+	if (! theQuitDialog)
+		return;
+	GuiShell_setTitle (theQuitDialog, praat_translate (U"Confirm Quit"));
+	if (theQuitHelpButton)
+		GuiButton_setText (theQuitHelpButton, praat_translate (U"Help"));
+	if (theQuitCancelButton)
+		GuiButton_setText (theQuitCancelButton, praat_translate (U"Cancel"));
+	if (theQuitSaveButton)
+		GuiButton_setText (theQuitSaveButton, praat_translate (U"Save Project (.Collection)"));
+	if (theQuitDirectButton)
+		GuiButton_setText (theQuitDirectButton, praat_translate (g_language_choice == 0 ? U"Quit" : U"Quit Application"));
+}
 
 static void gui_dialog_cb_quitGoAway (Thing /* boss */) {
 	if (theQuitDialog)
@@ -1250,29 +1342,8 @@ static void gui_button_cb_saveProjectAndQuit (Thing /* boss */, GuiButtonEvent /
 	const bool youHaveUnsavedScriptsOrNotebooks = ( ScriptEditors_dirty () || NotebookEditors_dirty () || PythonScriptEditors_dirty () );
 
 	if (youHaveObjectsInYourList) {
-		autostring32 chosenPath = GuiFileSelect_getOutfileName (theCurrentPraatApplication -> topShell, praat_translate (U"Save workspace as .praat file"), U"workspace.praat");
-		if (! chosenPath || chosenPath [0] == U'\0')
+		if (! praat_saveWorkspaceAsCollection (theQuitDialog))
 			return;
-
-		MelderString filePath;
-		MelderString_copy (& filePath, chosenPath.get());
-		if (! Melder_endsWith_caseAware (filePath.string, U".praat"))
-			MelderString_append (& filePath, U".praat");
-
-		try {
-			structMelderFile file;
-			Melder_pathToFile (filePath.string, & file);
-			autoCollection set = Collection_create ();
-			for (integer iobject = 1; iobject <= theCurrentPraatObjects -> n; iobject ++) {
-				Daata object = (Daata) theCurrentPraatObjects -> list [iobject]. object;
-				if (object)
-					set -> addItem_ref (object);
-			}
-			Data_writeToBinaryFile (set.get(), & file);
-		} catch (MelderError) {
-			Melder_flushError ();
-			return;
-		}
 	}
 
 	if (youHaveUnsavedScriptsOrNotebooks) {
@@ -1301,17 +1372,17 @@ extern "C" void DO_Quit (UiForm /* sendingForm */, integer /* narg */, Stackel /
 
 	conststring32 line1Text;
 	if (youHaveObjectsInYourList && youHaveUnsavedScriptsOrNotebooks)
-		line1Text = praat_translate (U"You have objects in your list, and unsaved scripts or notebooks!");
+		line1Text = U"You have objects in your list, and unsaved scripts or notebooks!";
 	else if (youHaveUnsavedScriptsOrNotebooks)
-		line1Text = praat_translate (U"You have unsaved scripts or notebooks!");
+		line1Text = U"You have unsaved scripts or notebooks!";
 	else
-		line1Text = praat_translate (U"You have objects in your list!");
+		line1Text = U"You have objects in your list!";
 
 	char32 line2Text [200];
 	Melder_sprint(line2Text,200,praat_translate(Melder_cat(U"Do you still want to quit ",Melder_upperCaseAppName(),U"?")));
 
 	if (! theQuitDialog) {
-		const int dialogWidth = 500;
+		const int dialogWidth = 515;
 		const int dialogHeight = 135;
 		theQuitDialog = GuiDialog_create (theCurrentPraatApplication -> topShell,
 			150, 70, dialogWidth, dialogHeight,
@@ -1335,39 +1406,40 @@ extern "C" void DO_Quit (UiForm /* sendingForm */, integer /* narg */, Stackel /
 
 		// Button 1: Help
 		const int helpWidth = 75;
-		GuiButton_createShown (theQuitDialog,
+		theQuitHelpButton = GuiButton_createShown (theQuitDialog,
 			Gui_LEFT_DIALOG_SPACING, Gui_LEFT_DIALOG_SPACING + helpWidth,
 			buttonY, buttonY + Gui_PUSHBUTTON_HEIGHT,
 			U"Help", gui_button_cb_helpQuit, nullptr, 0);
 
-		// Right-aligned buttons: Cancel, Save Project (.praat), Quit
+		// Right-aligned buttons: Cancel, Save Project (.Collection), Quit
 		const int cancelWidth = 80;
-		const int saveWidth = 180;
+		const int saveWidth = 195;
 		const int quitWidth = 95;
 		const int spacing = 10;
 
 		int x = dialogWidth - Gui_RIGHT_DIALOG_SPACING - quitWidth - spacing - saveWidth - spacing - cancelWidth;
 
 		// Button 2: Cancel
-		GuiButton_createShown (theQuitDialog,
+		theQuitCancelButton = GuiButton_createShown (theQuitDialog,
 			x, x + cancelWidth,
 			buttonY, buttonY + Gui_PUSHBUTTON_HEIGHT,
 			U"Cancel", gui_button_cb_cancelQuit, nullptr, GuiButton_CANCEL);
 		x += cancelWidth + spacing;
 
-		// Button 3: Save Project (.praat)
-		GuiButton_createShown (theQuitDialog,
+		// Button 3: Save Project (.Collection)
+		theQuitSaveButton = GuiButton_createShown (theQuitDialog,
 			x, x + saveWidth,
 			buttonY, buttonY + Gui_PUSHBUTTON_HEIGHT,
-			U"Save Project (.praat)", gui_button_cb_saveProjectAndQuit, nullptr, 0);
+			U"Save Project (.Collection)", gui_button_cb_saveProjectAndQuit, nullptr, 0);
 		x += saveWidth + spacing;
 
 		// Button 4: Quit
-		GuiButton_createShown (theQuitDialog,
+		theQuitDirectButton = GuiButton_createShown (theQuitDialog,
 			x, x + quitWidth,
 			buttonY, buttonY + Gui_PUSHBUTTON_HEIGHT,
 			(g_language_choice == 0 ? U"Quit" : U"Quit Application"), gui_button_cb_directQuit, nullptr, GuiButton_DEFAULT);
 	} else {
+		praat_quitDialog_languageChanged ();
 		GuiLabel_setText (theQuitLabel1, line1Text);
 		GuiLabel_setText (theQuitLabel2, line2Text);
 	}
@@ -2389,6 +2461,7 @@ void praat_init (conststring32 title,
 		Preferences_read_i (& prefsFile5);
 		Preferences_read_i (& prefsFile7);
 	}
+	g_melder_translate = (g_language_choice == 0 ? nullptr : praat_translate);
 
 	theCurrentPraatApplication -> batch = Melder_batch;
 
@@ -2504,11 +2577,11 @@ void praat_init (conststring32 title,
 		const int topBarY = Machine_getMenuBarBottom () + 5;
 		const int topBarH = 28;
 		praatButton_record = GuiButton_createShown (raam, 4, 82, topBarY, topBarY + topBarH,
-			praat_translate (U"Record"), gui_cb_topButton_record, nullptr, 0);
+			U"Record", gui_cb_topButton_record, nullptr, 0);
 		praatButton_open = GuiButton_createShown (raam, 86, 168, topBarY, topBarY + topBarH,
-			praat_translate (U"Open..."), gui_cb_topButton_open, nullptr, 0);
-		praatButton_save = GuiButton_createShown (raam, 172, 250, topBarY, topBarY + topBarH,
-			praat_translate (U"Save"), gui_cb_topButton_save, nullptr, 0);
+			U"Open...", gui_cb_topButton_open, nullptr, 0);
+		praatButton_save = GuiButton_createShown (raam, 172, 272, topBarY, topBarY + topBarH,
+			U"Save Project", gui_cb_topButton_save, nullptr, GuiButton_INSENSITIVE);
 
 		praatList_objects = GuiList_create (raam, 0, -250, topBarY + topBarH + 4, -114, true, U" Objects ");
 		GuiList_setSelectionChangedCallback (praatList_objects, gui_cb_list_selectionChanged, nullptr);
@@ -2542,8 +2615,13 @@ void praat_init (conststring32 title,
 
 	trace (U"creating the Picture window");
 	trace (U"before picture window shows: locale is ", Melder_peek8to32_u (setlocale (LC_ALL, nullptr)));
-	if (! praatP.dontUsePictureWindow)
-		praat_picture_init (false);
+	if (! praatP.dontUsePictureWindow) {
+		#ifdef _WIN32
+			praat_picture_init (false);
+		#else
+			praat_picture_init (! praatP.commandLineOptions.hidePicture);
+		#endif
+	}
 	trace (U"after picture window shows: locale is ", Melder_peek8to32_u (setlocale (LC_ALL, nullptr)));
 }
 

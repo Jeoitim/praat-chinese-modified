@@ -435,7 +435,7 @@ void praat_addFixedButtonCommand_ (GuiForm parent, conststring32 title, UiCallba
 	if (theCurrentPraatApplication -> batch) {
 		my button = nullptr;
 	} else {
-		GuiThing button = my button = GuiButton_create (parent, x, x + 86, -y - Gui_PUSHBUTTON_HEIGHT, -y,
+		GuiThing button = my button = GuiButton_create (parent, x, x + 92, -y - Gui_PUSHBUTTON_HEIGHT, -y,
 			title, gui_button_cb_menu, me.get(), 0);
 		GuiThing_setSensitive (button, false);
 		GuiThing_show (button);
@@ -542,6 +542,9 @@ Praat_Command praat_getMenuCommand (integer i)
 
 void praat_addCommandsToEditor (Editor me) {
 	conststring32 windowClassName = my classInfo -> className;
+	// Add the four supplied shortcuts after Help, only in their target editor.
+	if (str32equ (windowClassName, U"SoundEditor"))
+		Editor_addMenu (me, U"Legacy", 0);
 	for (integer i = 1; i <= theCommands.size; i ++) {
 		Praat_Command command = theCommands.at [i];
 		if (str32equ (command -> window.get(), windowClassName))

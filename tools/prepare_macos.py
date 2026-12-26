@@ -15,14 +15,15 @@ def patch_project(text):
     builds = []
     members = []
     sources = []
-    for name in MODULES:
+    for name in [*MODULES, "TIMITCorpus"]:
+        folder = "dwtools" if name == "TIMITCorpus" else "sys"
         if re.search(r"/\* " + re.escape(name) + r"\.cpp \*/ =", text):
             continue
         source_id = hashlib.sha1((name + ":source").encode()).hexdigest()[:24].upper()
         build_id = hashlib.sha1((name + ":build").encode()).hexdigest()[:24].upper()
         header_id = hashlib.sha1((name + ":header").encode()).hexdigest()[:24].upper()
-        references += [f'\t\t{source_id} /* {name}.cpp */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = sys/{name}.cpp; sourceTree = SOURCE_ROOT; }};',
-                       f'\t\t{header_id} /* {name}.h */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = sys/{name}.h; sourceTree = SOURCE_ROOT; }};']
+        references += [f'\t\t{source_id} /* {name}.cpp */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = {folder}/{name}.cpp; sourceTree = SOURCE_ROOT; }};',
+                       f'\t\t{header_id} /* {name}.h */ = {{isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = {folder}/{name}.h; sourceTree = SOURCE_ROOT; }};']
         builds += [f'\t\t{build_id} /* {name}.cpp in Sources */ = {{isa = PBXBuildFile; fileRef = {source_id}; }};']
         members += [f'\t\t\t\t{source_id} /* {name}.cpp */,', f'\t\t\t\t{header_id} /* {name}.h */,']
         sources += [f'\t\t\t\t{build_id} /* {name}.cpp in Sources */,']
@@ -57,11 +58,12 @@ def main():
     download.parent.mkdir(exist_ok=True)
     if not download.exists():
         urllib.request.urlretrieve(url, download)
-    # This exact template was inspected when the cross-platform support was added.
-    if version == "7.0.02":
-        expected = "db518760d2dd78c98da68e380d721bedb4825ee63eb8da37f0a3be813fabef5b"
-        if hashlib.sha256(download.read_bytes()).hexdigest() != expected:
-            raise ValueError("Official Xcode template checksum mismatch")
+    checksums = {
+        "7.0.02": "db518760d2dd78c98da68e380d721bedb4825ee63eb8da37f0a3be813fabef5b",
+        "7.0.03": "659bd981a73c01275123ac19ea304f5372ec7fb2fb314648f5caaf86e450691c",
+    }
+    if hashlib.sha256(download.read_bytes()).hexdigest() != checksums.get(version):
+        raise ValueError("Unverified official Xcode template or checksum mismatch")
     with zipfile.ZipFile(download) as archive:
         for item in archive.infolist():
             if item.filename.startswith("praat.xcodeproj/") and not item.is_dir():

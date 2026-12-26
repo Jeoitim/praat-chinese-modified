@@ -143,10 +143,10 @@ static void tryToComputeSpectrogram (SoundAnalysisArea me) {
 	const double margin = ( my instancePref_spectrogram_windowShape() == kSound_to_Spectrogram_windowShape::GAUSSIAN ?
 			my instancePref_spectrogram_windowLength() : 0.5 * my instancePref_spectrogram_windowLength() );
 	try {
-		my d_spectrogramList = SpectrogramList_create ();   // also throws away the old one
 		autoSound sound = extractSoundOrNull (me, my startWindow() - margin, my endWindow() + margin);
 		if (! sound)
 			return;
+		my d_spectrogramList = SpectrogramList_create ();   // also throws away the old one
 		if (sound -> ny == 3 && my instancePref_spectrogram_threeChannelsIsRGB()) {
 			for (integer ichan = 1; ichan <= 3; ichan ++) {
 				autoSound channel = Sound_extractChannel (sound.get(), ichan);
@@ -674,6 +674,7 @@ static void menu_cb_showAnalyses (SoundAnalysisArea me, EDITOR_ARGS) {
 		GuiMenuItem_check (my formantToggle,     showFormants);
 		GuiMenuItem_check (my pulsesToggle,      showPulses);
 		my setInstancePref_longestAnalysis (longestAnalysis);
+		my functionEditor() -> syncBottomAnalysisChecks ();
 		FunctionEditor_redraw (my functionEditor());
 	EDITOR_END
 }
@@ -941,6 +942,7 @@ static void menu_cb_showSpectrogram (SoundAnalysisArea me, EDITOR_ARGS) {
 	VOID_EDITOR
 		my setInstancePref_spectrogram_show (! my instancePref_spectrogram_show());   // toggle
 		GuiMenuItem_check (my spectrogramToggle, my instancePref_spectrogram_show());   // in case we're called from a script
+		my functionEditor() -> syncBottomAnalysisChecks ();
 		FunctionEditor_redraw (my functionEditor());
 	VOID_EDITOR_END
 }
@@ -1149,6 +1151,7 @@ static void menu_cb_showPitch (SoundAnalysisArea me, EDITOR_ARGS) {
 	VOID_EDITOR
 		my setInstancePref_pitch_show (! my instancePref_pitch_show());   // toggle
 		GuiMenuItem_check (my pitchToggle, my instancePref_pitch_show());   // in case we're called from a script
+		my functionEditor() -> syncBottomAnalysisChecks ();
 		FunctionEditor_redraw (my functionEditor());
 	VOID_EDITOR_END
 }
@@ -1872,6 +1875,7 @@ static void menu_cb_showIntensity (SoundAnalysisArea me, EDITOR_ARGS) {
 	VOID_EDITOR
 		my setInstancePref_intensity_show (! my instancePref_intensity_show());   // toggle
 		GuiMenuItem_check (my intensityToggle, my instancePref_intensity_show());   // in case we're called from a script
+		my functionEditor() -> syncBottomAnalysisChecks ();
 		FunctionEditor_redraw (my functionEditor());
 	VOID_EDITOR_END
 }
@@ -2004,6 +2008,7 @@ static void menu_cb_showFormants (SoundAnalysisArea me, EDITOR_ARGS) {
 	VOID_EDITOR
 		my setInstancePref_formant_show (! my instancePref_formant_show());   // toggle
 		GuiMenuItem_check (my formantToggle, my instancePref_formant_show());   // in case we're called from a script
+		my functionEditor() -> syncBottomAnalysisChecks ();
 		FunctionEditor_redraw (my functionEditor());
 	VOID_EDITOR_END
 }
@@ -2201,6 +2206,7 @@ static void menu_cb_showPulses (SoundAnalysisArea me, EDITOR_ARGS) {
 	VOID_EDITOR
 		my setInstancePref_pulses_show (! my instancePref_pulses_show());   // toggle
 		GuiMenuItem_check (my pulsesToggle, my instancePref_pulses_show());   // in case we're called from a script
+		my functionEditor() -> syncBottomAnalysisChecks ();
 		FunctionEditor_redraw (my functionEditor());
 	VOID_EDITOR_END
 }
@@ -2439,7 +2445,6 @@ void structSoundAnalysisArea :: v_createMenuItems_formant (EditorMenu menu) {
 }
 
 void structSoundAnalysisArea :: v_createMenus () {
-	Editor_addMenu(our functionEditor(),U"Legacy",0);
 	if (our v_hasSpectrogram () && our v_hasPitch () && our v_hasIntensity () && our v_hasPulses ()) {
 		EditorMenu menu = Editor_addMenu (our functionEditor(), U"Analyses", 0);
 		FunctionAreaMenu_addCommand (menu, U"Show analyses...", 0, menu_cb_showAnalyses, this);

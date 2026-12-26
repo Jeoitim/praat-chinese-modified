@@ -33,7 +33,7 @@ static void logo (Graphics g) {
     Graphics_setFontSize(g,12);Graphics_setColour(g,MelderColour(0.34,0.40,0.49));
     Graphics_text(g,0.24,0.80,U"电脑上的语音实验台");
     Graphics_setFontSize(g,10);
-    Graphics_text(g,0.24,0.74,U"7.0.02");
+    Graphics_text(g,0.24,0.74,U"" stringize (PRAAT_VERSION_STR));
     Graphics_setColour(g,Melder_WHITE);Graphics_fillRoundedRectangle(g,0.055,0.945,0.10,0.70,3);
     Graphics_setFontSize(g,11);Graphics_setColour(g,MelderColour(0.15,0.20,0.28));
     Graphics_text(g,0.085,0.62,U"修改版维护：jeoitim");

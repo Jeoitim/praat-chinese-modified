@@ -38,21 +38,16 @@ Modified format analysis text: pathFileName$
 Modified read analysis table: pathFileName$, ""
 
 fileName$ = selected$("Table")
-columnLabel1$ = Get column label: 1
-columnLabel2$ = Get column label: 9
-columnLabel3$ = columnLabel2$ + columnLabel2$ 
-if columnLabel1$ = columnLabel2$
-	Set column label (index): 9, columnLabel3$
+# jeoitim：兼容 6.0 的 8 列和 6.1 的 13 列。只在内存表中移除附加列。
+width = Get number of columns
+if width < 8
+	exitScript: "塞擦音测量表至少需要 8 列。"
 endif
-
-x2 = Get number of columns
-if x2 > 8
-repeat
-x2 = Get number of columns
-x1$ = Get column label... x2
-Remove column... 'x1$'
-until x2 = 9
-endif
+while width > 8
+	lastLabel$ = Get column label: width
+	Remove column: lastLabel$
+	width = width - 1
+endwhile
 
 for i from 1 to 8
 	column_label_temp$ = Get column label... i
@@ -176,10 +171,10 @@ for h from 1 to numberOfColumns
 		columnLabel$ = Get column label... h
 		min =min'h'
 		max =max'h'
-		if h = 7
+		if h = 8
 			printline 摩擦指数均值最大值为：'max:2'
 			printline 摩擦指数均值最小值为：'min:2'
-		elsif h = 8
+		elsif h = 7
 			printline 时长指数均值最大值为：'max:2'
 			printline 时长指数均值最小值为：'min:2'
 		endif
@@ -212,7 +207,7 @@ endif
 Black
 if there_are_voiced_affricates = 0
 	Scatter plot... "DurationIndex" 0 100 "FrictionIndex" 0 100 affricate 18 yes
-elsif if there_are_voiced_affricates = 1
+elsif there_are_voiced_affricates = 1
 	Scatter plot... "DurationIndex" -100 100 "FrictionIndex" 0 100 affricate 18 yes
 endif
 Marks left every... 1 20 yes yes no

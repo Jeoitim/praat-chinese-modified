@@ -120,6 +120,26 @@ assert rows = {row_count}
         run(injected('dc',base/'dc.txt'),'wav','yes')
         assert hashlib.sha256((base/'annotation.TextGrid').read_bytes()).hexdigest()!=grid_digest
         results.append('consonant/vowel/tone annotation: portable saves and explicit input-directory saves')
+        # Real cf output has 8 or 13 fields. Trailing metadata must not affect normalization.
+        expected = None
+        for kind in ["legacy", "extended", "mixed"]:
+            source = base / f"affricate_{kind}.txt"
+            rows = []
+            for i, label in enumerate(["ts", "ts", "tsh", "tsh", "dz", "dz"]):
+                row = [label] + [str(10*(i+1)+j) for j in range(7)]
+                if kind == "extended" or (kind == "mixed" and i % 2):
+                    row += ["测量样本", "0.100", "0.140", "0.140", "0.230"]
+                rows.append("\t".join(row))
+            source.write_text("\n".join(rows)+"\n", encoding="utf-8")
+            before = source.read_bytes()
+            output = case+"_affricate_"+kind
+            run(injected("cg", source), "yes", "no", 1.5, output, output)
+            assert source.read_bytes() == before
+            table = text(data/(output+".xls")).splitlines()
+            assert len(table) == 4 and all(len(line.split("\t")) == 8 for line in table), table
+            if expected is None: expected = table
+            assert table == expected, table
+        results.append("affricate: identical statistics for legacy, extended and mixed data")
         numeric=base/'statistics.txt'
         numeric.write_text('\n'.join('\t'.join([group]+[str(50+dot*10+trial) for dot in range(25)])
             for group in ['a','b','c'] for trial in range(8))+'\n',encoding='utf-8')

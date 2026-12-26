@@ -392,6 +392,8 @@ Thing_define (GuiThing, Thing) {
 	GuiThing d_parent;
 	GuiObject d_widget;
 
+	void v9_destroy () noexcept
+		override;
 	virtual void v_show ();
 	virtual void v_hide ();
 	virtual void v_setSensitive (bool sensitive);
@@ -527,6 +529,7 @@ GuiCheckButton GuiCheckButton_createShown (GuiForm parent,
 
 bool GuiCheckButton_getValue (GuiCheckButton me);
 void GuiCheckButton_setValue (GuiCheckButton me, bool value);
+void GuiCheckButton_setText (GuiCheckButton me, conststring32 text /* cattable */);
 
 /********** GuiDialog **********/
 
@@ -673,9 +676,9 @@ void GuiDrawingArea_setZoomCallback (GuiDrawingArea me, GuiDrawingArea_ZoomCallb
 
 /********** GuiFileSelect **********/
 
-autoStringSet GuiFileSelect_getInfileNames (GuiWindow optionalParent, conststring32 title, bool allowMultipleFiles);
-autostring32 GuiFileSelect_getOutfileName (GuiWindow optionalParent, conststring32 title, conststring32 defaultName);
-autostring32 GuiFileSelect_getFolderName (GuiWindow optionalParent, conststring32 title);
+autoStringSet GuiFileSelect_getInfileNames (GuiShell optionalParent, conststring32 title, bool allowMultipleFiles);
+autostring32 GuiFileSelect_getOutfileName (GuiShell optionalParent, conststring32 title, conststring32 defaultName);
+autostring32 GuiFileSelect_getFolderName (GuiShell optionalParent, conststring32 title);
 
 /********** GuiForm **********/
 
@@ -810,6 +813,7 @@ GuiMenu GuiMenu_createInForm (GuiForm form, int left, int right, int top, int bo
 
 void GuiMenu_empty (GuiMenu me);
 void GuiMenu_setTitle (GuiMenu me, conststring32 title /* cattable */);
+bool GuiMenu_getRectOnScreen (GuiMenu me, int *left, int *right, int *top, int *bottom);
 
 /********** GuiMenuItem **********/
 
@@ -821,6 +825,9 @@ typedef struct structGuiMenuItemEvent {
 } *GuiMenuItemEvent;
 
 using GuiMenuItemCallback = MelderCallback <void, structThing /* boss */, GuiMenuItemEvent>;
+
+GuiMenu GuiMenu_createBarButtonInWindow (GuiWindow window, conststring32 title, uint32 flags,
+		GuiMenuItemCallback callback, Thing boss);
 
 #if cocoa
 	extern GuiMenuItemCallback theGuiEscapeMenuItemCallback;
@@ -977,6 +984,7 @@ void GuiMenuItem_setText (GuiMenuItem me, conststring32 text);
 
 Thing_define (GuiOptionMenu, GuiControl) {
 	int d_value;
+	int d_i18nOptionCount;
 	OrderedOf<structGuiMenuItem> d_options;
 	#if gtk
 		//GtkComboBox *d_gtkCascadeButton;
@@ -996,6 +1004,7 @@ GuiOptionMenu GuiOptionMenu_create        (GuiForm parent, int left, int right, 
 GuiOptionMenu GuiOptionMenu_createShown   (GuiForm parent, int left, int right, int top, int bottom, uint32 flags);
 
 void GuiOptionMenu_addOption (GuiOptionMenu me, conststring32 text);
+void GuiOptionMenu_setOptionText (GuiOptionMenu me, int optionPosition, conststring32 text);
 int GuiOptionMenu_getValue (GuiOptionMenu me);
 void GuiOptionMenu_setValue (GuiOptionMenu me, int value);
 
@@ -1047,6 +1056,7 @@ void GuiRadioGroup_end ();
 
 bool GuiRadioButton_getValue (GuiRadioButton me);
 void GuiRadioButton_set (GuiRadioButton me);
+void GuiRadioButton_setText (GuiRadioButton me, conststring32 text /* cattable */);
 
 /********** GuiScale **********/
 
@@ -1202,11 +1212,27 @@ Thing_define (GuiWindow, GuiShell) {
 
 /* GuiWindow creation flags: */
 #define GuiWindow_FULLSCREEN  1
+#define GuiWindow_TRANSLUCENT_SHELL  2
 GuiWindow GuiWindow_create (int x, int y, int width, int height, int minimumWidth, int minimumHeight,
 	conststring32 title /* cattable */, GuiShell_GoAwayCallback goAwayCallback, Thing goAwayBoss, uint32 flags);
 	// returns a Form widget that has a new Shell parent.
 
 void GuiWindow_addMenuBar (GuiWindow me);
+bool GuiWindow_setOpacity (GuiWindow me, int opacityPercent);
+int GuiWindow_getOpacity (GuiWindow me);
+
+struct structGuiOpacityPanel;
+using GuiOpacityPanel = structGuiOpacityPanel *;
+using GuiOpacityPanel_ChangedCallback = void (*) (Thing boss, int opacityPercent);
+
+GuiOpacityPanel GuiOpacityPanel_create (GuiWindow owner, int initialOpacityPercent,
+	GuiOpacityPanel_ChangedCallback changedCallback, Thing boss);
+void GuiOpacityPanel_dispose (GuiOpacityPanel *p_me) noexcept;
+void GuiOpacityPanel_show (GuiOpacityPanel me, int anchorLeft, int anchorRight, int anchorTop, int anchorBottom);
+void GuiOpacityPanel_dismiss (GuiOpacityPanel me) noexcept;
+void GuiOpacityPanel_setValue (GuiOpacityPanel me, int opacityPercent);
+bool GuiOpacityPanel_isShowing (GuiOpacityPanel me) noexcept;
+bool GuiOpacityPanel_steppedAsideForAnchorClick (GuiOpacityPanel me) noexcept;
 bool GuiWindow_setDirty (GuiWindow me, bool dirty);
 	/*
 		Purpose: on OSX you get a little dot in the red close button,

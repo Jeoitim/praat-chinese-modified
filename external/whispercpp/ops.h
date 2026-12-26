@@ -5,10 +5,7 @@
 //
 // cache line
 //
-// TODO: rework CACHE_LINE_SIZE so std::hardware_destructive_interference_size
-// can be used consistently between C and C++ TUs; the previous macro form
-// diverged based on include order and undersized the work buffer.
-// ref: https://github.com/ggml-org/llama.cpp/pull/28882
+
 #if defined(__POWER9_VECTOR__)
 #define CACHE_LINE_SIZE 128
 #elif defined(__VXE__) || defined(__VXE2__)
