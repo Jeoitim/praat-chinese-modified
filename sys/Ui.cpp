@@ -967,17 +967,7 @@ autoUiForm UiForm_createE (EditorCommand cmd, conststring32 title, conststring32
 static UiField UiForm_addField (UiForm me, _kUiField_type type, conststring32 labelText) {
 	if (my numberOfFields == MAXIMUM_NUMBER_OF_FIELDS)
 		Melder_throw (U"Cannot have more than ", MAXIMUM_NUMBER_OF_FIELDS, U"fields in a form.");
-	autostring32 translatedLabel;
-	if (labelText) {
-		if (str32nequ (labelText, U"left ", 5)) {
-			translatedLabel = Melder_dup (Melder_cat (U"left ", praat_translate (labelText + 5)));
-		} else if (str32nequ (labelText, U"right ", 6)) {
-			translatedLabel = Melder_dup (Melder_cat (U"right ", praat_translate (labelText + 6)));
-		} else {
-			translatedLabel = Melder_dup (praat_translate (labelText));
-		}
-	}
-	my field [++ my numberOfFields] = UiField_create (type, labelText, translatedLabel.get());
+	my field [++ my numberOfFields] = UiField_create (type, labelText);
 	return my field [my numberOfFields].get();
 }
 
@@ -1084,7 +1074,7 @@ UiField UiForm_addHeading (UiForm me, conststring32 *variable, conststring32 lab
 	UiField thee = UiForm_addField (me, _kUiField_type::HEADING_, U"");   // this field gets no name; so that the user can give it any title
 	my referenceToLatestUsedChoiceOrOptionMenu = nullptr;
 	thy stringVariable = variable;
-	thy stringValue = Melder_dup (praat_translate (labelText));
+	thy stringValue = Melder_dup (labelText);
 	return thee;
 }
 
@@ -1092,7 +1082,7 @@ UiField UiForm_addComment (UiForm me, conststring32 *variable, conststring32 lab
 	UiField thee = UiForm_addField (me, _kUiField_type::COMMENT_, U"");   // this field gets no name; so that the user can give it any title
 	my referenceToLatestUsedChoiceOrOptionMenu = nullptr;
 	thy stringVariable = variable;
-	thy stringValue = Melder_dup (praat_translate (labelText));
+	thy stringValue = Melder_dup (labelText);
 	return thee;
 }
 
@@ -1100,7 +1090,7 @@ UiField UiForm_addCaption (UiForm me, conststring32 *variable, conststring32 lab
 	UiField thee = UiForm_addField (me, _kUiField_type::CAPTION_, U"");   // this field gets no name; so that the user can give it any title
 	my referenceToLatestUsedChoiceOrOptionMenu = nullptr;
 	thy stringVariable = variable;
-	thy stringValue = Melder_dup (praat_translate (labelText));
+	thy stringValue = Melder_dup (labelText);
 	return thee;
 }
 
@@ -1408,6 +1398,7 @@ static void UiForm_moveControl (GuiControl ctrl, int left, int right, int top, i
 	int h = bottom - top;
 	int w = right - left;
 	#if defined (_WIN32)
+		(void) visH;
 		HWND hwnd = NULL;
 		if (Thing_isa (ctrl, classGuiOptionMenu)) {
 			GuiOptionMenu om = (GuiOptionMenu) ctrl;
@@ -1415,6 +1406,8 @@ static void UiForm_moveControl (GuiControl ctrl, int left, int right, int top, i
 				if (om -> d_xmMenuBar && om -> d_xmMenuBar -> window) {
 					hwnd = om -> d_xmMenuBar -> window;
 					if (om -> d_xmCascadeButton && om -> d_xmCascadeButton -> window) {
+						om -> d_xmCascadeButton -> x = 4;
+						om -> d_xmCascadeButton -> y = 4;
 						om -> d_xmCascadeButton -> width = w;
 						om -> d_xmCascadeButton -> height = h;
 						SetWindowPos (om -> d_xmCascadeButton -> window, NULL, 4, 4, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
@@ -1430,16 +1423,16 @@ static void UiForm_moveControl (GuiControl ctrl, int left, int right, int top, i
 				}
 			#endif
 		}
-		if (! hwnd && ctrl -> d_widget && ctrl -> d_widget -> window)
+		if (! hwnd && ctrl -> d_widget) {
+			ctrl -> d_widget -> x = left;
+			ctrl -> d_widget -> y = top;
+			ctrl -> d_widget -> width = w;
+			ctrl -> d_widget -> height = h;
 			hwnd = ctrl -> d_widget -> window;
+		}
 		if (! hwnd)
 			return;
-		const bool outOfBounds = (h > 40) ? (top + h <= 0 || top >= visH - 8) : (top + h <= 0 || top + h > visH + 2);
-		if (outOfBounds) {
-			ShowWindow (hwnd, SW_HIDE);
-		} else {
-			SetWindowPos (hwnd, NULL, left, top, w, h, SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-		}
+		SetWindowPos (hwnd, NULL, left, top, w, h, SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
 	#elif defined (macintosh)
 		if (! ctrl -> d_widget)
 			return;
@@ -1473,9 +1466,15 @@ static void UiForm_setControlRect (GuiControl ctrl, int left, int top, int width
 	if (! ctrl)
 		return;
 	#if defined (_WIN32)
-		HWND hwnd = ctrl -> d_widget ? ctrl -> d_widget -> window : NULL;
-		if (hwnd) {
-			SetWindowPos (hwnd, HWND_TOP, left, top, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+		if (ctrl -> d_widget) {
+			ctrl -> d_widget -> x = left;
+			ctrl -> d_widget -> y = top;
+			ctrl -> d_widget -> width = width;
+			ctrl -> d_widget -> height = height;
+			HWND hwnd = ctrl -> d_widget -> window;
+			if (hwnd) {
+				SetWindowPos (hwnd, HWND_TOP, left, top, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+			}
 		}
 	#elif defined (macintosh)
 		if (ctrl -> d_widget) {
@@ -1638,9 +1637,13 @@ static void UiForm_updateFieldPositions (UiForm me) {
 				UiForm_moveControl (thy label, Gui_LEFT_DIALOG_SPACING, contentRight, yl, yl + textFieldHeight, visH);
 				UiForm_moveControl (thy text, Gui_LEFT_DIALOG_SPACING, contentRight, y, y + Gui_TEXTFIELD_HEIGHT, visH);
 			} break;
-			case _kUiField_type::HEADING_:
-				UiForm_moveControl (thy label, Gui_LEFT_DIALOG_SPACING, contentRight, y + 5, y + 5 + textFieldHeight, visH);
-				break;
+			case _kUiField_type::HEADING_: {
+				int yl = y;
+				#if defined (macintosh)
+					yl += 2;
+				#endif
+				UiForm_moveControl (thy label, Gui_LEFT_DIALOG_SPACING, contentRight, yl + 5, yl + 5 + textFieldHeight, visH);
+			} break;
 			case _kUiField_type::COMMENT_:
 				UiForm_moveControl (thy label, Gui_LEFT_DIALOG_SPACING, contentRight, y + 5, y + 5 + textFieldHeight, visH);
 				break;
@@ -1688,20 +1691,11 @@ static void gui_form_cb_scroll (Thing void_me, GuiScrollBarEvent /* event */) {
 		return;
 	my scrollY = newScrollY;
 	#if defined (_WIN32)
-		if (my d_dialogForm && my d_dialogForm -> d_widget && my d_dialogForm -> d_widget -> window) {
-			HWND hwnd = my d_dialogForm -> d_widget -> window;
-			SendMessage (hwnd, WM_SETREDRAW, FALSE, 0);
+		HWND viewportHwnd = (my contentForm && my contentForm -> d_widget) ? my contentForm -> d_widget -> window :
+			((my d_dialogForm && my d_dialogForm -> d_widget) ? my d_dialogForm -> d_widget -> window : NULL);
+		if (viewportHwnd) {
 			UiForm_updateFieldPositions (me);
-			SendMessage (hwnd, WM_SETREDRAW, TRUE, 0);
-			RECT r;
-			GetClientRect (hwnd, & r);
-			r.bottom = my contentVisibleHeight + 5;
-			InvalidateRect (hwnd, & r, TRUE);
-			RedrawWindow (hwnd, & r, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
-			if (my scrollBar && my scrollBar -> d_widget && my scrollBar -> d_widget -> window) {
-				SetWindowPos (my scrollBar -> d_widget -> window, HWND_TOP, 0, 0, 0, 0,
-					SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-			}
+			RedrawWindow (viewportHwnd, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
 		} else {
 			UiForm_updateFieldPositions (me);
 		}
@@ -1728,7 +1722,25 @@ static void gui_uiform_cb_resize (Thing void_me, int newWidth, int newHeight) {
 	UiForm_positionBottomButtons (me, newWidth, yButtons);
 
 	const int textFieldHeight = Gui_TEXTFIELD_HEIGHT;
-	if (my totalDialogHeight > newHeight) {
+	const bool needsScroll = (my totalDialogHeight > newHeight);
+	const int viewportW = newWidth - (needsScroll ? 18 : 0);
+	const int viewportH = (visH + 6 < yButtons - 2) ? (visH + 6) : visH;
+	if (my contentForm && my contentForm -> d_widget) {
+		#if defined (_WIN32)
+			my contentForm -> d_widget -> x = 0;
+			my contentForm -> d_widget -> y = 0;
+			my contentForm -> d_widget -> width = viewportW;
+			my contentForm -> d_widget -> height = viewportH;
+			if (my contentForm -> d_widget -> window) {
+				SetWindowPos (my contentForm -> d_widget -> window, HWND_BOTTOM,
+					0, 0, viewportW, viewportH, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+			}
+		#else
+			GuiControl_setSize (my contentForm, viewportW, viewportH);
+		#endif
+	}
+
+	if (needsScroll) {
 		my maxScrollY = my totalDialogHeight - newHeight;
 		if (my scrollY > my maxScrollY)
 			my scrollY = my maxScrollY;
@@ -1738,12 +1750,19 @@ static void gui_uiform_cb_resize (Thing void_me, int newWidth, int newHeight) {
 		if (my scrollBar) {
 			GuiThing_show (my scrollBar);
 			#if defined (_WIN32)
-				if (my scrollBar -> d_widget && my scrollBar -> d_widget -> window) {
-					MoveWindow (my scrollBar -> d_widget -> window,
-						newWidth - 18, Gui_TOP_DIALOG_SPACING,
-						16, my contentVisibleHeight - Gui_TOP_DIALOG_SPACING, true);
-					SetWindowPos (my scrollBar -> d_widget -> window, HWND_TOP, 0, 0, 0, 0,
-						SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+				if (my scrollBar -> d_widget) {
+					const int sbX = newWidth - 18;
+					const int sbY = Gui_TOP_DIALOG_SPACING;
+					const int sbW = 16;
+					const int sbH = my contentVisibleHeight - Gui_TOP_DIALOG_SPACING;
+					my scrollBar -> d_widget -> x = sbX;
+					my scrollBar -> d_widget -> y = sbY;
+					my scrollBar -> d_widget -> width = sbW;
+					my scrollBar -> d_widget -> height = sbH;
+					if (my scrollBar -> d_widget -> window) {
+						SetWindowPos (my scrollBar -> d_widget -> window, HWND_TOP,
+							sbX, sbY, sbW, sbH, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+					}
 				}
 			#endif
 			GuiScrollBar_set (my scrollBar,
@@ -1767,15 +1786,8 @@ static void gui_uiform_cb_resize (Thing void_me, int newWidth, int newHeight) {
 	#if defined (_WIN32)
 		if (my d_dialogForm && my d_dialogForm -> d_widget && my d_dialogForm -> d_widget -> window) {
 			HWND hwnd = my d_dialogForm -> d_widget -> window;
-			SendMessage (hwnd, WM_SETREDRAW, FALSE, 0);
 			UiForm_updateFieldPositions (me);
-			SendMessage (hwnd, WM_SETREDRAW, TRUE, 0);
-			InvalidateRect (hwnd, NULL, TRUE);
 			RedrawWindow (hwnd, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
-			if (my maxScrollY > 0 && my scrollBar && my scrollBar -> d_widget && my scrollBar -> d_widget -> window) {
-				SetWindowPos (my scrollBar -> d_widget -> window, HWND_TOP, 0, 0, 0, 0,
-					SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-			}
 		} else {
 			UiForm_updateFieldPositions (me);
 		}
@@ -1854,9 +1866,9 @@ void UiForm_finish (UiForm me) {
 	const int totalDialogHeight = dialogHeight + 2 * Gui_BOTTOM_DIALOG_SPACING + Gui_PUSHBUTTON_HEIGHT;
 	double screenX, screenY, screenWidth, screenHeight;
 	Gui_getWindowPositioningBounds (& screenX, & screenY, & screenWidth, & screenHeight);
-	int maxAllowedHeight = Melder_iround (screenHeight * 0.95);
-	if (maxAllowedHeight > 1080)
-		maxAllowedHeight = 1080;
+	int maxAllowedHeight = Melder_iround (screenHeight * 0.90);
+	if (maxAllowedHeight > 1000)
+		maxAllowedHeight = 1000;
 	if (maxAllowedHeight < 350)
 		maxAllowedHeight = 350;
 
@@ -1871,8 +1883,6 @@ void UiForm_finish (UiForm me) {
 	GuiDialog_setResizable (my d_dialogForm, true);
 	GuiDialog_setResizeCallback (my d_dialogForm, gui_uiform_cb_resize, me);
 
-	form = my d_dialogForm;
-
 	my totalDialogHeight = totalDialogHeight;
 	my currentDialogWidth = dialogWidth;
 	my currentDialogHeight = actualDialogHeight;
@@ -1880,7 +1890,7 @@ void UiForm_finish (UiForm me) {
 	my maxScrollY = needsScroll ? (totalDialogHeight - actualDialogHeight) : 0;
 	my scrollY = 0;
 
-	my scrollBar = GuiScrollBar_create (form,
+	my scrollBar = GuiScrollBar_create (my d_dialogForm,
 		dialogWidth - 18, dialogWidth - 2,
 		Gui_TOP_DIALOG_SPACING, my contentVisibleHeight,
 		0, (my maxScrollY > 0 ? my maxScrollY : 1) + my contentVisibleHeight,
@@ -1890,6 +1900,15 @@ void UiForm_finish (UiForm me) {
 	if (needsScroll) {
 		GuiThing_show (my scrollBar);
 	}
+
+	#if defined (_WIN32)
+		my contentForm = GuiForm_createShown (my d_dialogForm,
+			0, dialogWidth - (needsScroll ? 18 : 0),
+			0, my contentVisibleHeight + 6, 0);
+		form = my contentForm;
+	#else
+		form = my d_dialogForm;
+	#endif
 
 	const int rightMargin = needsScroll ? 26 : Gui_RIGHT_DIALOG_SPACING;
 	const int contentRight = dialogWidth - rightMargin;
@@ -2161,7 +2180,7 @@ void UiForm_finish (UiForm me) {
 				GuiRadioGroup_begin ();
 				for (integer ibutton = 1; ibutton <= thy options.size; ibutton ++) {
 					UiOption button = thy options.at [ibutton];
-					MelderString_copy (& theFinishBuffer, praat_translate (button -> name.get()));
+					MelderString_copy (& theFinishBuffer, button -> name.get());
 					button -> radioButton = GuiRadioButton_createShown (form,
 						fieldX, contentRight /* allow to extend into the margin */,
 						thy y + (ibutton - 1) * (Gui_RADIOBUTTON_HEIGHT + Gui_RADIOBUTTON_SPACING),
@@ -2185,7 +2204,7 @@ void UiForm_finish (UiForm me) {
 				thy optionMenu = GuiOptionMenu_createShown (form, fieldX, fieldX + fieldWidth, thy y, thy y + Gui_OPTIONMENU_HEIGHT, 0);
 				for (integer ibutton = 1; ibutton <= thy options.size; ibutton ++) {
 					UiOption button = thy options.at [ibutton];
-					MelderString_copy (& theFinishBuffer, praat_translate (button -> name.get()));
+					MelderString_copy (& theFinishBuffer, button -> name.get());
 					GuiOptionMenu_addOption (thy optionMenu, theFinishBuffer.string);
 				}
 			}
@@ -2216,6 +2235,20 @@ void UiForm_finish (UiForm me) {
 			break;
 		}
 	}
+	#if defined (_WIN32)
+		if (my contentForm && my contentForm -> d_widget) {
+			const int viewportW = dialogWidth - (needsScroll ? 18 : 0);
+			const int viewportH = my contentVisibleHeight + 6;
+			my contentForm -> d_widget -> x = 0;
+			my contentForm -> d_widget -> y = 0;
+			my contentForm -> d_widget -> width = viewportW;
+			my contentForm -> d_widget -> height = viewportH;
+			if (my contentForm -> d_widget -> window) {
+				SetWindowPos (my contentForm -> d_widget -> window, HWND_BOTTOM,
+					0, 0, viewportW, viewportH, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+			}
+		}
+	#endif
 	for (integer ifield = 1; ifield <= my numberOfFields; ifield ++)
 		UiField_setDefault (my field [ifield].get());
 	/*separator = XmCreateSeparatorGadget (column, "separator", nullptr, 0);*/
@@ -2284,6 +2317,12 @@ void UiForm_finish (UiForm me) {
 		my okButton = GuiButton_createShown (form, x, x + Gui_OK_BUTTON_WIDTH, y, y + Gui_PUSHBUTTON_HEIGHT,
 				my isPauseForm ? U"Continue" : U"OK", gui_button_cb_ok, me, okButtonIsDefault ? GuiButton_DEFAULT : 0);
 	}
+	#if defined (_WIN32)
+		if (my d_dialogForm && my d_dialogForm -> d_widget) {
+			my d_dialogForm -> d_widget -> width = dialogWidth;
+			my d_dialogForm -> d_widget -> height = actualDialogHeight;
+		}
+	#endif
 	UiForm_positionBottomButtons (me, dialogWidth, y);
 	if (my scrollBar)
 		UiForm_updateFieldPositions (me);
@@ -2298,24 +2337,36 @@ void UiForm_do (UiForm me, bool modified) {
 	my allowExecutionHook = theAllowExecutionHookHint;
 	my allowExecutionClosure = theAllowExecutionClosureHint;
 	Melder_assert (my d_dialogForm);
+	#if defined (_WIN32)
+		if (my d_dialogForm -> d_widget) {
+			if (my currentDialogWidth > 0)
+				my d_dialogForm -> d_widget -> width = my currentDialogWidth;
+			if (my currentDialogHeight > 0)
+				my d_dialogForm -> d_widget -> height = my currentDialogHeight;
+		}
+	#endif
 	GuiThing_show (my d_dialogForm);
 	if (my scrollBar) {
 		#if defined (_WIN32)
 			HWND shellHwnd = my d_dialogForm -> d_xmShell -> window;
 			HWND formHwnd = my d_dialogForm -> d_widget -> window;
+			int desiredW = my currentDialogWidth > 0 ? my currentDialogWidth : my d_dialogForm -> d_widget -> width;
+			int desiredH = my currentDialogHeight > 0 ? my currentDialogHeight : my d_dialogForm -> d_widget -> height;
 			DWORD style = (DWORD) GetWindowLongPtr (shellHwnd, GWL_STYLE);
 			DWORD exStyle = (DWORD) GetWindowLongPtr (shellHwnd, GWL_EXSTYLE);
-			RECT wr = { 0, 0, my d_dialogForm -> d_widget -> width, my d_dialogForm -> d_widget -> height };
+			RECT wr = { 0, 0, desiredW, desiredH };
 			AdjustWindowRectEx (& wr, style, FALSE, exStyle);
 			RECT curRect;
 			GetWindowRect (shellHwnd, & curRect);
+			my d_dialogForm -> d_xmShell -> nat.shell.duringMoveWindow = True;
 			MoveWindow (shellHwnd, curRect.left, curRect.top, wr.right - wr.left, wr.bottom - wr.top, TRUE);
+			my d_dialogForm -> d_xmShell -> nat.shell.duringMoveWindow = False;
 			RECT clientRect;
 			GetClientRect (shellHwnd, & clientRect);
 			int targetW = clientRect.right - clientRect.left;
 			int targetH = clientRect.bottom - clientRect.top;
-			if (targetW <= 0) targetW = my d_dialogForm -> d_widget -> width;
-			if (targetH <= 0) targetH = my d_dialogForm -> d_widget -> height;
+			if (targetW <= 0) targetW = desiredW;
+			if (targetH <= 0) targetH = desiredH;
 			my d_dialogForm -> d_xmShell -> width = targetW;
 			my d_dialogForm -> d_xmShell -> height = targetH;
 			my d_dialogForm -> d_widget -> width = targetW;
@@ -2567,11 +2618,17 @@ static void UiField_argToValue (UiField me, Stackel arg, Interpreter /* interpre
 		{
 			if (arg -> which == Stackel_STRING) {
 				if (my type == _kUiField_type::CHANNEL_) {
-					if (str32equ (arg -> getString(), U"All") || str32equ (arg -> getString(), U"Average")) {
+					conststring32 chStr = arg -> getString();
+					if (str32equ (chStr, U"All") || str32equ (chStr, U"Average") ||
+						str32equ (chStr, U"全部") || str32equ (chStr, U"平均")) {
 						my integerValue = 0;
-					} else if (str32equ (arg -> getString(), U"Left") || str32equ (arg -> getString(), U"Mono")) {
+					} else if (str32equ (chStr, U"Left") || str32equ (chStr, U"Mono") ||
+						str32equ (chStr, U"左") || str32equ (chStr, U"左声道") || str32equ (chStr, U"左聲道") ||
+						str32equ (chStr, U"单声道") || str32equ (chStr, U"單聲道")) {
 						my integerValue = 1;
-					} else if (str32equ (arg -> getString(), U"Right") || str32equ (arg -> getString(), U"Stereo")) {
+					} else if (str32equ (chStr, U"Right") || str32equ (chStr, U"Stereo") ||
+						str32equ (chStr, U"右") || str32equ (chStr, U"右声道") || str32equ (chStr, U"右聲道") ||
+						str32equ (chStr, U"立体声") || str32equ (chStr, U"立體聲")) {
 						my integerValue = 2;
 					} else {
 						Melder_throw (U"Channel argument “", my name.get(),
@@ -2698,9 +2755,9 @@ static void UiField_argToValue (UiField me, Stackel arg, Interpreter /* interpre
 		case _kUiField_type::BOOLEAN_:
 		{
 			if (arg -> which == Stackel_STRING) {
-				if (str32equ (arg -> getString(), U"no") || str32equ (arg -> getString(), U"off")) {
+				if (str32equ (arg -> getString(), U"no") || str32equ (arg -> getString(), U"off") || str32equ (arg -> getString(), U"否")) {
 					my integerValue = 0;
-				} else if (str32equ (arg -> getString(), U"yes") || str32equ (arg -> getString(), U"on")) {
+				} else if (str32equ (arg -> getString(), U"yes") || str32equ (arg -> getString(), U"on") || str32equ (arg -> getString(), U"是")) {
 					my integerValue = 1;
 				} else {
 					Melder_throw (U"Boolean argument “", my name.get(),
@@ -2722,10 +2779,15 @@ static void UiField_argToValue (UiField me, Stackel arg, Interpreter /* interpre
 				Melder_throw (U"Option argument “", my name.get(), U"” should be a string, not ", arg -> whichText(), U".");
 			if (my getValueFunction) {
 				int value = my getValueFunction (arg -> getString());
+				if (value == -1) {
+					conststring32 aliasEn = Melder_i18n_resolveScriptAlias (arg -> getString());
+					if (aliasEn)
+						value = my getValueFunction (aliasEn);
+				}
 				if (value == -1)
 					my integerValue = 0;   // zero
 				else
-					my integerValue = my getValueFunction (arg -> getString()) + my subtract;   // 1 or greater
+					my integerValue = value + my subtract;   // 1 or greater
 			} else {
 				my integerValue = 0;
 				for (int i = 1; i <= my options.size; i ++) {
@@ -2741,6 +2803,18 @@ static void UiField_argToValue (UiField me, Stackel arg, Interpreter /* interpre
 						UiOption b = my options.at [i];
 						if (Melder_equ_firstCharacterCaseInsensitive (arg -> getString(), b -> name.get()))
 							my integerValue = i;
+					}
+				}
+				if (my integerValue == 0) {
+					/*
+						Layer 3 bilingual fallback: match localized Chinese option text unambiguously within this field.
+					*/
+					for (int i = 1; i <= my options.size; i ++) {
+						UiOption b = my options.at [i];
+						if (Melder_i18n_matchesTranslation (arg -> getString(), b -> name.get())) {
+							my integerValue = i;
+							break;
+						}
 					}
 				}
 			}
@@ -2952,10 +3026,15 @@ static void UiField_stringToValue (UiField me, conststring32 string, Interpreter
 		{
 			if (my getValueFunction) {
 				int value = my getValueFunction (string);
+				if (value == -1) {
+					conststring32 aliasEn = Melder_i18n_resolveScriptAlias (string);
+					if (aliasEn)
+						value = my getValueFunction (aliasEn);
+				}
 				if (value == -1)
 					my integerValue = 0;   // zero
 				else
-					my integerValue = my getValueFunction (string) + my subtract;   // 1 or greater
+					my integerValue = value + my subtract;   // 1 or greater
 			} else {
 				my integerValue = 0;
 				for (int i = 1; i <= my options.size; i ++) {
@@ -2971,6 +3050,15 @@ static void UiField_stringToValue (UiField me, conststring32 string, Interpreter
 						UiOption b = my options.at [i];
 						if (Melder_equ_firstCharacterCaseInsensitive (string, b -> name.get()))
 							my integerValue = i;
+					}
+				}
+				if (my integerValue == 0) {
+					for (int i = 1; i <= my options.size; i ++) {
+						UiOption b = my options.at [i];
+						if (Melder_i18n_matchesTranslation (string, b -> name.get())) {
+							my integerValue = i;
+							break;
+						}
 					}
 				}
 			}

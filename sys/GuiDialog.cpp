@@ -17,6 +17,7 @@
  */
 
 #include "GuiP.h"
+#include <vector>
 
 Thing_implement (GuiDialog, GuiShell, 0);
 
@@ -70,7 +71,6 @@ static void gui_blocking_dialog_cb_close (GuiDialog me) {
 GuiDialog GuiDialog_create (GuiWindow parent, int x, int y, int width, int height,
 	conststring32 title, GuiShell_GoAwayCallback goAwayCallback, Thing goAwayBoss, GuiDialog_Modality modality)
 {
-	conststring32 translatedTitle = praat_translate (title);
 	autoGuiDialog me = Thing_new (GuiDialog);
 	my d_parent = parent;
 	if (modality == GuiDialog_Modality::BLOCKING) {
@@ -111,20 +111,20 @@ GuiDialog GuiDialog_create (GuiWindow parent, int x, int y, int width, int heigh
 		g_signal_connect (G_OBJECT (my d_widget), "destroy", G_CALLBACK (_GuiGtkDialog_destroyCallback), me.get());
 		g_signal_connect (G_OBJECT (my d_widget), "size-allocate", G_CALLBACK (_GuiGtkDialog_resizeCallback), me.get());
 		#if defined (chrome)
-			my chrome_surrogateShellTitleLabelWidget = gtk_label_new (Melder_peek32to8 (translatedTitle));
+			my chrome_surrogateShellTitleLabelWidget = gtk_label_new (Melder_peek32to8 (praat_translate (title)));
 			gtk_widget_set_size_request (GTK_WIDGET (my chrome_surrogateShellTitleLabelWidget), width, 31 /*Machine_getTextHeight()*/);
 			gtk_misc_set_alignment (GTK_MISC (my chrome_surrogateShellTitleLabelWidget), 0.5, 0.0);
 			//gtk_widget_set_xalign (GTK_WIDGET (my chrome_surrogateShellTitleLabelWidget), 0.5);
 			gtk_fixed_put (GTK_FIXED (my d_widget), GTK_WIDGET (my chrome_surrogateShellTitleLabelWidget), 0 /*8*/, 0);
 			gtk_widget_show (GTK_WIDGET (my chrome_surrogateShellTitleLabelWidget));
 		#endif
-		GuiShell_setTitle (me.get(), translatedTitle);
+		GuiShell_setTitle (me.get(), title);
 	#elif motif
 		my d_xmShell = XmCreateDialogShell (/*parent ? parent -> d_widget :*/ nullptr, "dialogShell", nullptr, 0);
 		XtVaSetValues (my d_xmShell, XmNdeleteResponse, my d_goAwayCallback ? XmDO_NOTHING : XmUNMAP, XmNx, x, XmNy, y, nullptr);
 		if (my d_goAwayCallback)
 			XmAddWMProtocolCallback (my d_xmShell, 'delw', _GuiMotifDialog_goAwayCallback, (char *) me.get());
-		GuiShell_setTitle (me.get(), translatedTitle);
+		GuiShell_setTitle (me.get(), title);
 		my d_widget = XmCreateForm (my d_xmShell, "dialog", nullptr, 0);
 		XtVaSetValues (my d_widget, XmNwidth, (Dimension) width, XmNheight, (Dimension) height, nullptr);
 		_GuiObject_setUserData (my d_widget, me.get());
@@ -144,7 +144,7 @@ GuiDialog GuiDialog_create (GuiWindow parent, int x, int y, int width, int heigh
 			defer: false
 		];
 		[my d_cocoaShell   setMinSize: NSMakeSize (500.0, 500.0)];   // BUG: should not be needed
-		[my d_cocoaShell   setTitle: (NSString *) Melder_peek32toCfstring (translatedTitle)];
+		GuiShell_setTitle (me.get(), title);
 		//[my d_cocoaShell   makeKeyAndOrderFront: nil];
 		//[my d_cocoaShell   layoutIfNeeded];
 		[my d_cocoaShell   setDistinctiveBackGround];
@@ -181,6 +181,8 @@ void GuiDialog_setResizable (GuiDialog me, bool resizable) {
 				SetWindowLongPtr (hwnd, GWL_EXSTYLE, exStyle);
 				SetWindowPos (hwnd, NULL, 0, 0, 0, 0,
 					SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+				if (my d_xmShell -> width > 0 && my d_xmShell -> height > 0)
+					XtVaSetValues (my d_xmShell, XmNwidth, my d_xmShell -> width, XmNheight, my d_xmShell -> height, nullptr);
 			}
 		#endif
 	#elif cocoa
@@ -210,11 +212,14 @@ static void gui_blocking_dialog_cb_default (GuiDialog me) {
 	#endif
 }
 #if motif
-std::vector <HWND> theOtherWindows;
-BOOL CALLBACK enumWindowsProc (HWND window, LPARAM lParam) {
-	HWND modalWindow = (HWND) lParam;
-	if (window != modalWindow)
-		theOtherWindows. push_back (window);
+struct GuiDialogDisableState {
+	HWND modalWindow = nullptr;
+	std::vector <HWND> windows;
+};
+static BOOL CALLBACK enumWindowsProc (HWND window, LPARAM lParam) {
+	GuiDialogDisableState *state = reinterpret_cast <GuiDialogDisableState *> (lParam);
+	if (window != state -> modalWindow && IsWindowEnabled (window))
+		state -> windows. push_back (window);
 	return true;
 }
 #endif
@@ -233,9 +238,10 @@ integer GuiDialog_run (GuiDialog me) {
 	#if gtk
 		gtk_dialog_run (GTK_DIALOG (my d_gtkWindow));
 	#elif motif
-		theOtherWindows. clear ();
-		EnumThreadWindows (GetCurrentThreadId (), enumWindowsProc, (LPARAM) my d_xmShell -> window);
-		for (HWND window: theOtherWindows)
+		GuiDialogDisableState disableState;
+		disableState. modalWindow = my d_xmShell -> window;
+		EnumThreadWindows (GetCurrentThreadId (), enumWindowsProc, (LPARAM) & disableState);
+		for (HWND window: disableState. windows)
 			EnableWindow (window, false);
 		UpdateWindow (my d_xmShell -> window);   // the only way to actually show the contents of the dialog (or my d_widget -> window)
 		if (my defaultButton)
@@ -262,7 +268,9 @@ integer GuiDialog_run (GuiDialog me) {
 					}
 				}
 
-				if (IsDialogMessage (my d_xmShell -> window, & event)) {   // not my d_widget -> window, because that would prevent closing
+				if (event. message == WM_MOUSEWHEEL || event. message == WM_MOUSEHWHEEL) {
+					XtDispatchEvent (& event);
+				} else if (IsDialogMessage (my d_xmShell -> window, & event)) {   // not my d_widget -> window, because that would prevent closing
 					trace (U"dialog message ", event. message);
 				} else if (event. message == WM_PAINT) {
 					trace (U"paint ", event. message);
@@ -271,8 +279,9 @@ integer GuiDialog_run (GuiDialog me) {
 				}
 			}
 		} while (my clickedButtonId == -1);
-		for (HWND window: theOtherWindows)
-			EnableWindow (window, true);
+		for (HWND window: disableState. windows)
+			if (IsWindow (window))
+				EnableWindow (window, true);
 	#elif cocoa
 		[[NSApplication sharedApplication] runModalForWindow: my d_cocoaShell];
 	#endif

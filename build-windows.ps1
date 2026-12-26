@@ -1,4 +1,4 @@
-param([int]$Jobs = 6, [string]$PackageDirectory = 'dist/PraatChineseModified-7.0.02-modified')
+param([int]$Jobs = 6, [string]$PackageDirectory = 'dist/PraatChineseModified-7.0.03-modified')
 $ErrorActionPreference = 'Stop'
 $projectPath = $PSScriptRoot
 $compiler = Get-Command g++ -ErrorAction Stop
