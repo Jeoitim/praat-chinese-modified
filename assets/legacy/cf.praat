@@ -1,4 +1,4 @@
-# 修改：jeoitim（Praat 修改版）。
+# 修改：jeoitim（Praat 修改版）。按贝先明 6.1 版保留两次选区，追加前核对旧数据列数。
 # 已进行跨平台、便携路径或兼容性适配，与参考安装包中的原始脚本有差异；保留原作者署名。
 legacyResourceDirectory$ = applicationDirectory$ + "/assets/legacy"
 legacyDataDirectory$ = dataDirectory$
@@ -9,7 +9,7 @@ legacyDataDirectory$ = dataDirectory$
 
 #repeat;如果一个文件要测量多次，例如语调，则开放。
 editorInfo$ = Editor info
-fileName$ = extractWord$(editorInfo$,"Data name:")
+fileName$ = extractLine$(editorInfo$,"Data name: ")
 fileReadable = fileReadable("'legacyDataDirectory$'/affricateIPA.txt")
 if fileReadable = 1
 	endeditor
@@ -31,6 +31,8 @@ beginPause: "Set parameters"
 	boolean: "print_title_of_data", 0
 	boolean: "erase_all", 0
 	boolean: "draw", 1
+	comment: "附加 Sound 对象名和两段选区时间（13 列）"
+	boolean: "include_metadata", 1
 	sentence: "affricate", ipa$
 clicked = endPause: "继续", 1
 affricate$ = backslashTrigraphsToUnicode$(affricate$)
@@ -39,22 +41,27 @@ if affricate$ = "affricate" or affricate$ = ""
 	exit please set parameters correctly
 endif
 
-timeStart = Get start of selection
-timeEnd = Get end of selection
-if timeEnd = timeStart
+if index (affricate$, " ") or index (affricate$, tab$)
+	exitScript: "塞擦音标签不能包含空格或制表符。"
+endif
+gapStart = Get start of selection
+gapEnd = Get end of selection
+if gapEnd = gapStart
 	exit 您还没有选择gap区间。
 endif
-gap = timeEnd - timeStart
+gap = gapEnd - gapStart
 pause 请选择摩擦段区间，然后点击Continue
-timeStart = Get start of selection
-timeEnd = Get end of selection
-if timeEnd = timeStart
+votStart = Get start of selection
+votEnd = Get end of selection
+if votEnd = votStart
 	exit 您还没有选择摩擦段区间。
 endif
-vot = timeEnd - timeStart
+vot = votEnd - votStart
 
 endeditor
-fileName$ = selected$("Sound")
+# 使用当前编辑器的对象名，避免在暂停期间误用对象窗口里的其他选择。
+select Sound 'fileName$'
+sourceId = selected ("Sound")
 if erase_all = 1
 	Erase all
 endif
@@ -69,8 +76,9 @@ select Sound 'fileName$'
 editor Sound 'fileName$'
 Extract selected sound (windowed)... slice Hamming 1 yes
 endeditor
-Rename... newsound
+sliceId = selected ("Sound")
 To Spectrum... yes
+spectrumId = selected ("Spectrum")
 endeditor
 centreOfGravity = Get centre of gravity... 2
 for j from 2 to 24
@@ -94,18 +102,64 @@ m = 'm$'
 s = 's$'
 durationIndex = vot / gap
 frictionIndex = m / s
-if print_title_of_data = 1
-	appendInfoLine: "塞擦音	空白段时长	摩擦段时长	谱重心	离散度	谱重心（Hz）	时长指数	摩擦指数"
+header$ = "塞擦音	空白段时长	摩擦段时长	谱重心	离散度	谱重心（Hz）	时长指数	摩擦指数"
+row$ = affricate$ + tab$ + fixed$ (gap, 3) + tab$ + fixed$ (vot, 3) + tab$ + energyDistribution$
+... + tab$ + fixed$ (centreOfGravity, 0) + tab$ + fixed$ (durationIndex, 2) + tab$ + fixed$ (frictionIndex, 2)
+width = 8
+if include_metadata
+	width = 13
+	# 第九列来自 Sound 对象名。保留备份格式化规则所需的单字段形式。
+	objectName$ = replace$ (fileName$, "%", "%25", 0)
+	objectName$ = replace$ (objectName$, " ", "%20", 0)
+	objectName$ = replace$ (objectName$, tab$, "%09", 0)
+	header$ = header$ + tab$ + "文件名	gap起点	gap止点	VOT起点	VOT止点"
+	row$ = row$ + tab$ + objectName$ + tab$ + fixed$ (gapStart, 3) + tab$ + fixed$ (gapEnd, 3)
+	... + tab$ + fixed$ (votStart, 3) + tab$ + fixed$ (votEnd, 3)
 endif
-printline 'affricate$''tab$''gap:3''tab$''vot:3''tab$''energyDistribution$''tab$''centreOfGravity:0''tab$''durationIndex:2''tab$''frictionIndex:2'
-fileappend "'legacyDataDirectory$'/affricate.txt" 'affricate$''tab$''gap:3''tab$''vot:3''tab$''energyDistribution$''tab$''centreOfGravity:0''tab$''durationIndex:2''tab$''frictionIndex:2''newline$'
 if draw = 1
 	Text special... 'durationIndex' Centre 'frictionIndex' Half Times 10 0 'affricate$'
 endif
 endeditor
-select Sound newsound
-plus Spectrum newsound
-Remove
-select Sound 'fileName$'
+removeObject: sliceId, spectrumId
+selectObject: sourceId
 editor Sound 'fileName$'
-#until 0 > 1
+
+output$ = legacyDataDirectory$ + "/affricate.txt"
+@checkWidth: output$
+if existingWidth <> 0 and existingWidth <> width
+	output$ = legacyDataDirectory$ + "/affricate-" + string$ (width) + ".txt"
+	@checkWidth: output$
+	if existingWidth <> 0 and existingWidth <> width
+		exitScript: "已有文件列数不同，请先移走：", output$
+	endif
+	appendInfoLine: "原文件列数不同，本次另存至 ", output$
+endif
+if needsNewline
+	appendFileLine: output$, newline$, row$
+else
+	appendFileLine: output$, row$
+endif
+if print_title_of_data
+	appendInfoLine: header$
+endif
+appendInfoLine: row$
+
+procedure checkWidth: .path$
+	existingWidth = 0
+	needsNewline = 0
+	if fileReadable (.path$)
+		.contents$ = readFile$ (.path$)
+		needsNewline = length (.contents$) > 0 and right$ (.contents$, 1) <> newline$
+		.lines$# = splitBy$# (.contents$, newline$)
+		for .line to size (.lines$#)
+			.fields$# = splitByWhitespace$# (.lines$# [.line])
+			.n = size (.fields$#)
+			if .n > 0
+				if (.n <> 8 and .n <> 13) or (existingWidth <> 0 and .n <> existingWidth)
+					exitScript: "已有文件混列或列数异常，请先检查：", .path$
+				endif
+				existingWidth = .n
+			endif
+		endfor
+	endif
+endproc

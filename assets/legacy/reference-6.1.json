@@ -1,0 +1,15 @@
+{
+  "source": "公众号“实验语音学与praat软件”提供的汉化修改版 6.1 安装程序（贝先明、向柠）",
+  "installer_sha256": "1115e9c8f2c1a74c6340848a1aa97a91b2a7b5fda4fc6c7ebb89543b83175557",
+  "baseline": "reference-6.0.json",
+  "verified_script_count": 88,
+  "changed_script_hashes": {
+    "cf.cab": "abb63358422445ab54d900335336499ecb0bb7c9d3e31c4fe2d2e45e6995536d"
+  },
+  "updated_scripts": [
+    "cf"
+  ],
+  "compatibility_changes": [
+    "cg"
+  ]
+}
