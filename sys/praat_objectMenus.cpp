@@ -365,12 +365,6 @@ GuiMenu praat_objects_resolveMenu (conststring32 menu) {
 
 /********** Callbacks of the Praat menu. **********/
 
-DIRECT (PRAAT__About) {
-	PRAAT
-		praat_showLogo ();
-	PRAAT_END
-}
-
 DIRECT (PRAAT__AboutChineseEdition) {
 	PRAAT
 		praat_showChineseAbout ();
@@ -1012,8 +1006,6 @@ static void searchProc () {
 	PRAAT__SearchManual (nullptr, 0, nullptr, nullptr, nullptr, nullptr, false, nullptr, nullptr);
 }
 
-static MelderString itemTitle_about;
-
 static autoDaata scriptRecognizer (integer nread, const char *header, MelderFile file) {
 	conststring32 name = MelderFile_name (file);
 	if (nread < 2)
@@ -1122,11 +1114,13 @@ void praat_addMenus (GuiWindow window) {
 		helpMenu = GuiMenu_createInWindow (window, U"Help", 0);
 	}
 	
-	MelderString_append (& itemTitle_about, U"About ", Melder_upperCaseAppName());
-	praat_addMenuCommand (U"Objects", U"Praat", itemTitle_about.string, nullptr, GuiMenu_UNHIDABLE,
-			PRAAT__About);
-	praat_addMenuCommand (U"Objects", U"Praat", U"About Chinese Edition...", nullptr, GuiMenu_UNHIDABLE | GuiMenu_NO_API,
-			PRAAT__AboutChineseEdition);
+	praat_addMenuCommand (U"Objects", U"Praat", U"About Praat Modified Edition...", nullptr,
+			GuiMenu_UNHIDABLE | GuiMenu_NO_API, PRAAT__AboutChineseEdition);
+	// Keep both historical command names available to scripts without extra menu items.
+	praat_addMenuCommand (U"Objects", U"Praat", Melder_cat (U"About ", Melder_upperCaseAppName()),
+			nullptr, GuiMenu_HIDDEN, PRAAT__AboutChineseEdition);
+	praat_addMenuCommand (U"Objects", U"Praat", U"About Chinese Edition...",
+			nullptr, GuiMenu_HIDDEN | GuiMenu_NO_API, PRAAT__AboutChineseEdition);
 	#ifdef macintosh
 		#if cocoa
 			/*
@@ -1261,9 +1255,7 @@ void praat_addMenus2 () {
 			nullptr, GuiMenu_HIDDEN, HELP_SaveManualToHtmlFolder);
 	praat_addMenuCommand (U"Objects", U"ApplicationHelp", Melder_cat (U"Search ", Melder_upperCaseAppName(), U" manual..."),
 			nullptr, 'M' | GuiMenu_NO_API, PRAAT__SearchManual);
-	praat_addMenuCommand (U"Objects", U"ApplicationHelp", itemTitle_about.string,
-			nullptr, GuiMenu_UNHIDABLE, PRAAT__About);
-	praat_addMenuCommand (U"Objects", U"ApplicationHelp", U"About Chinese Edition...",
+	praat_addMenuCommand (U"Objects", U"ApplicationHelp", U"About Praat Modified Edition...",
 			nullptr, GuiMenu_UNHIDABLE | GuiMenu_NO_API, PRAAT__AboutChineseEdition);
 
 	Gui_setOpenDocumentCallback (cb_openDocument, cb_finishedOpeningDocuments);

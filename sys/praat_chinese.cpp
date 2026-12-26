@@ -450,11 +450,6 @@ void praat_chinese_loadFonts () {
     #endif
 }
 
-void praat_chinese_showHtmlAbout () {
-    auto path=std::filesystem::path(applicationDirectory)/"assets"/"about.html";
-    if(std::filesystem::exists(path)) praat_chinese_openResource(path.u32string().c_str());
-}
-
 const char32_t * praat_chineseTool (const char32_t *name) {
     static std::u32string path;
     auto filename=std::u32string(name);
