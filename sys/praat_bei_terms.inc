@@ -196,7 +196,6 @@ static constexpr char kBeiTerms[] = R"BEI(
 	Message	提示
 	Warning	警告
 	Error	错误
-	Show full credits	查看完整介绍
 	Close	关闭
 	Loading	正在加载
 	Reading	正在读取
@@ -231,7 +230,8 @@ static constexpr char kBeiTerms[] = R"BEI(
 	Sound: To Intensity	声音：转音强
 	Sound: To Spectrogram	声音：转语图
 	Spectrogram: To Sound	语图：转声音
-	About Chinese Edition...	修改版信息与更新...
+	About Chinese Edition...	关于 Praat 修改版...
+	About Praat Modified Edition...	关于 Praat 修改版...
 	- Draw spectrogram to picture window:	- 绘制语图到绘图窗口：
 	No pulses are visible.\nFirst choose "Show pulses" from the Pulses menu.	尚未显示脉冲。\n请先在“脉冲”菜单中启用“显示脉冲”。
 	No formant contour is visible.\nFirst choose "Show formants" from the Formants menu.	尚未显示共振峰。\n请先在“共振峰”菜单中启用“显示共振峰”。

@@ -35,7 +35,7 @@ void praat_showAction_classNames (conststring32 className1, conststring32 classN
 void praat_sortActions ();
 
 void praat_addMenuCommandScript (conststring32 window, conststring32 menu, conststring32 title,
-	conststring32 after, integer depth, conststring32 script);
+	conststring32 after, integer depth, conststring32 script, uint32 editorShortcut = 0);
 /* All strings are deep-copied and may not be null; unspecify them by giving an empty string. */
 
 /*
@@ -89,6 +89,7 @@ Thing_define (Praat_Command, Thing) {
 	autostring32 after;   // title of previous command, often null; if starting with an asterisk (deprecation), then a reference to the replacement
 	integer uniqueID;   // for sorting the added commands
 	integer sortingTail;
+	uint32 editorShortcut = 0;   // optional accelerator for a bundled editor script
 };
 
 #define praat_STARTING_UP  1

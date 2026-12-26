@@ -33,6 +33,8 @@ class PortabilityTests(unittest.TestCase):
             self.assertEqual(terms["Show " + name.lower()], "显示" + label)
             self.assertEqual(terms["- Query " + name.lower() + ":"], "- 查询" + label + "：")
         self.assertEqual(terms["Legacy"], "常用")
+        self.assertEqual(terms["About Praat Modified Edition..."], "关于 Praat 修改版...")
+        self.assertNotIn("Show full credits", terms)
         self.assertEqual(terms["- Edit pitch:"], "- 编辑基频：")
         self.assertEqual(terms["- Edit duration:"], "- 编辑时长：")
         for label in terms.values():

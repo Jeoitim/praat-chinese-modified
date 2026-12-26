@@ -300,7 +300,7 @@ GuiMenuItem GuiMenu_addItem (GuiMenu menu, conststring32 title, uint32 flags,
 		/*
 		 * For printable characters, the Command key is assumed.
 		 */
-		if (accelerator >= 32)
+		if (accelerator >= 32 && ! (flags & GuiMenu_EXPLICIT_MODIFIERS))
 			flags |= GuiMenu_COMMAND;
 		
 		#if gtk

@@ -90,17 +90,15 @@ static void gui_drawingarea_cb_expose (Thing /* me */, GuiDrawingArea_ExposeEven
 	theLogo.draw (theLogo.graphics.get());
 }
 
-static void gui_drawingarea_cb_mouse (Thing, GuiDrawingArea_MouseEvent) {
-    // The modern drawing area emits MOVE events. Only explicit controls dismiss About.
+static void gui_drawingarea_cb_mouse (Thing /* me */, GuiDrawingArea_MouseEvent event) {
+	if (event -> isClick ())
+		GuiThing_hide (theLogo.form);
 }
 
 static void gui_cb_goAway (Thing /* boss */) {
  	GuiThing_hide (theLogo.form);
 }
 
-void praat_chinese_showHtmlAbout ();
-static void gui_cb_aboutHtml (Thing,GuiButtonEvent) { praat_chinese_showHtmlAbout(); }
-static void gui_cb_aboutClose (Thing,GuiButtonEvent) { gui_cb_goAway(nullptr); }
 void praat_showLogo () {
 	if (theCurrentPraatApplication -> batch || ! theLogo.draw)
 		return;
@@ -110,7 +108,7 @@ void praat_showLogo () {
 		theLogo.dia = GuiDialog_create (theCurrentPraatApplication -> topShell, 100, 100, width, height,
 				U"About", gui_cb_goAway, nullptr, GuiDialog_Modality::MODELESS);
 		theLogo.form = theLogo.dia;
-		theLogo.drawingArea = GuiDrawingArea_createShown (theLogo.form, 0, width, 0, height-52,
+		theLogo.drawingArea = GuiDrawingArea_createShown (theLogo.form, 0, width, 0, height,
 				gui_drawingarea_cb_expose, gui_drawingarea_cb_mouse, nullptr, nullptr, nullptr, nullptr, 0);
 		/*
 			Note about ordering the following three statements (2021-01-20).
@@ -119,8 +117,6 @@ void praat_showLogo () {
 			(It is possible that the *native* graphics *context* is created later.)
 		*/
 		theLogo.graphics = Graphics_create_xmdrawingarea (theLogo.drawingArea);
-        GuiButton_createShown(theLogo.form,20,180,height-42,height-10,U"Show full credits",gui_cb_aboutHtml,nullptr,0);
-        GuiButton_createShown(theLogo.form,width-108,width-20,height-42,height-10,U"Close",gui_cb_aboutClose,nullptr,GuiButton_DEFAULT);
 		GuiThing_show (theLogo.form);
 		GuiThing_show (theLogo.dia);
 	} else {
@@ -129,7 +125,7 @@ void praat_showLogo () {
 	}
 }
 
-/********** Parallel About Chinese Edition dialog & online update checker **********/
+/********** Modified edition About dialog & online update checker **********/
 
 namespace {
 
@@ -153,10 +149,14 @@ struct ChineseAboutDialogState {
 	GuiDrawingArea logoArea = nullptr;
 	autoGraphics logoGraphics;
 	GuiLabel titleLabel = nullptr;
+	GuiLabel sloganLabel = nullptr;
 	GuiLabel versionLabel = nullptr;
 	GuiLabel upstreamLabel = nullptr;
 	GuiLabel platformLabel = nullptr;
 	GuiLabel maintainerLabel = nullptr;
+	GuiLabel localizationLabel = nullptr;
+	GuiLabel interfaceLabel = nullptr;
+	GuiLabel coreLabel = nullptr;
 	GuiLabel licenseLabel = nullptr;
 	GuiLabel homepageLabel = nullptr;
 	GuiLabel statusLabel = nullptr;
@@ -635,38 +635,41 @@ static void refreshChineseAboutTexts () {
 	if (theChineseAbout.titleLabel)
 		GuiLabel_setText (theChineseAbout.titleLabel, trZh (U"Praat Modified Edition", U"Praat 修改版"));
 
-	if (theChineseAbout.versionLabel) {
-		conststring32 edition = trZh (PRAAT_ZH_EDITION_EN, PRAAT_ZH_EDITION_ZH);
+	if (theChineseAbout.sloganLabel)
+		GuiLabel_setText (theChineseAbout.sloganLabel, trZh (U"A phonetics lab on your computer", U"电脑上的语音实验台"));
+
+	if (theChineseAbout.versionLabel)
 		GuiLabel_setText (theChineseAbout.versionLabel, Melder_cat (
-			trZh (U"Release: ", U"发行版本："), PRAAT_ZH_VERSION_STR, U"  ·  ", edition));
-	}
+			trZh (U"Release: ", U"发行版本　"), PRAAT_ZH_VERSION_STR));
 
 	if (theChineseAbout.upstreamLabel) {
 		GuiLabel_setText (theChineseAbout.upstreamLabel, Melder_cat (
-			trZh (U"Upstream Core: ", U"上游内核："), U"Praat ", Melder_appVersionSTR (),
+			trZh (U"Upstream Core: ", U"上游内核　"), U"Praat ", Melder_appVersionSTR (),
 			U" (", Melder_appYear (), U"-", Melder_appMonth (), U"-", Melder_appDay (), U")"));
 	}
 
 	if (theChineseAbout.platformLabel) {
 		GuiLabel_setText (theChineseAbout.platformLabel, Melder_cat (
-			trZh (U"Platform: ", U"运行平台："), getBuiltPlatformText ()));
+			trZh (U"Platform: ", U"运行平台　"), getBuiltPlatformText ()));
 	}
 
-	if (theChineseAbout.maintainerLabel) {
-		GuiLabel_setText (theChineseAbout.maintainerLabel, Melder_cat (
-			trZh (U"Localization: ", U"汉化维护："), PRAAT_ZH_MAINTAINER_STR));
-	}
-
-	if (theChineseAbout.licenseLabel) {
-		GuiLabel_setText (theChineseAbout.licenseLabel, trZh (
-			U"License: GPLv3 · Based on Praat by Paul Boersma & David Weenink",
-			U"开源许可：GPLv3 · 基于 Paul Boersma & David Weenink 原作"));
-	}
-
-	if (theChineseAbout.homepageLabel) {
-		GuiLabel_setText (theChineseAbout.homepageLabel, Melder_cat (
-			trZh (U"Homepage: ", U"项目主页："), PRAAT_ZH_HOMEPAGE_URL));
-	}
+	if (theChineseAbout.maintainerLabel)
+		GuiLabel_setText (theChineseAbout.maintainerLabel, trZh (
+			U"Modified edition: jeoitim", U"修改版维护　jeoitim"));
+	if (theChineseAbout.localizationLabel)
+		GuiLabel_setText (theChineseAbout.localizationLabel, trZh (
+			U"Chinese localization and scripts: Bei Xianming, Xiang Ning", U"汉化及自定义内容　贝先明、向柠"));
+	if (theChineseAbout.interfaceLabel)
+		GuiLabel_setText (theChineseAbout.interfaceLabel, trZh (
+			U"Modern interface and Chinese manual: KasumiKitsune", U"现代界面与汉化手册　KasumiKitsune"));
+	if (theChineseAbout.coreLabel)
+		GuiLabel_setText (theChineseAbout.coreLabel, trZh (
+			U"Praat core: Paul Boersma, David Weenink, Anastasia Shchupak",
+			U"Praat 核心　Paul Boersma、David Weenink、Anastasia Shchupak"));
+	if (theChineseAbout.licenseLabel)
+		GuiLabel_setText (theChineseAbout.licenseLabel, trZh (U"License: GPLv3", U"开源许可　GPLv3"));
+	if (theChineseAbout.homepageLabel)
+		GuiLabel_setText (theChineseAbout.homepageLabel, PRAAT_ZH_HOMEPAGE_URL);
 
 	if (theChineseAbout.statusLabel) {
 		const conststring32 latestTag32 = Melder_peek8to32_u (theChineseAbout.latestTag.c_str ());
@@ -688,11 +691,7 @@ static void refreshChineseAboutTexts () {
 				break;
 			case UpdateCheckStatus::UpToDate:
 				GuiLabel_setText (theChineseAbout.statusLabel, Melder_cat (
-					trZh (U"You are up to date (", U"当前已是最新版本（"),
-					PRAAT_ZH_VERSION_STR,
-					theChineseAbout.latestTag.empty () ? U"" : Melder_cat (
-						trZh (U", latest online: ", U"，线上最新："), latestTag32),
-					trZh (U").", U"）。")));
+					trZh (U"No updates available. Latest release: ", U"未发现更新。线上最新发行版为 "), latestTag32));
 				break;
 			case UpdateCheckStatus::Error:
 				GuiLabel_setText (theChineseAbout.statusLabel, trZh (
@@ -841,8 +840,8 @@ void praat_showChineseAbout () {
 		return;
 
 	if (! theChineseAbout.dialog) {
-		const int dialogWidth = 530;
-		const int dialogHeight = 310;
+		const int dialogWidth = 570;
+		const int dialogHeight = 410;
 		theChineseAbout.dialog = GuiDialog_create (theCurrentPraatApplication -> topShell,
 			120, 120, dialogWidth, dialogHeight,
 			trZh (U"About Praat Modified Edition", U"关于 Praat 修改版"),
@@ -866,22 +865,21 @@ void praat_showChineseAbout () {
 
 		const int infoLeft = 174;
 		const int infoRight = dialogWidth - 20;
-		theChineseAbout.titleLabel = GuiLabel_createShown (theChineseAbout.dialog,
-			infoLeft, infoRight, 20, 48, U"", 0);
-		theChineseAbout.versionLabel = GuiLabel_createShown (theChineseAbout.dialog,
-			infoLeft, infoRight, 52, 72, U"", 0);
-		theChineseAbout.upstreamLabel = GuiLabel_createShown (theChineseAbout.dialog,
-			infoLeft, infoRight, 76, 96, U"", 0);
-		theChineseAbout.platformLabel = GuiLabel_createShown (theChineseAbout.dialog,
-			infoLeft, infoRight, 100, 120, U"", 0);
-		theChineseAbout.maintainerLabel = GuiLabel_createShown (theChineseAbout.dialog,
-			infoLeft, infoRight, 124, 144, U"", 0);
-		theChineseAbout.licenseLabel = GuiLabel_createShown (theChineseAbout.dialog,
-			20, infoRight, 170, 192, U"", 0);
-		theChineseAbout.homepageLabel = GuiLabel_createShown (theChineseAbout.dialog,
-			20, infoRight, 196, 218, U"", 0);
-		theChineseAbout.statusLabel = GuiLabel_createShown (theChineseAbout.dialog,
-			20, infoRight, 224, 248, U"", 0);
+		auto label = [infoRight] (int left, int top, int height = 22) {
+			return GuiLabel_createShown (theChineseAbout.dialog, left, infoRight, top, top + height, U"", 0);
+		};
+		theChineseAbout.titleLabel = label (infoLeft, 20, 28);
+		theChineseAbout.sloganLabel = label (infoLeft, 50);
+		theChineseAbout.versionLabel = label (infoLeft, 84);
+		theChineseAbout.upstreamLabel = label (infoLeft, 108);
+		theChineseAbout.platformLabel = label (infoLeft, 132);
+		theChineseAbout.maintainerLabel = label (20, 170);
+		theChineseAbout.localizationLabel = label (20, 194);
+		theChineseAbout.interfaceLabel = label (20, 218);
+		theChineseAbout.coreLabel = label (20, 242);
+		theChineseAbout.licenseLabel = label (20, 266);
+		theChineseAbout.homepageLabel = label (20, 300);
+		theChineseAbout.statusLabel = label (20, 326, 28);
 
 		#if defined (_WIN32)
 			if (theChineseAbout.titleLabel && theChineseAbout.titleLabel -> d_widget && theChineseAbout.titleLabel -> d_widget -> window) {
@@ -900,16 +898,16 @@ void praat_showChineseAbout () {
 		const int btnTop = dialogHeight - 44;
 		const int btnBottom = btnTop + Gui_PUSHBUTTON_HEIGHT;
 		theChineseAbout.checkUpdateButton = GuiButton_createShown (theChineseAbout.dialog,
-			20, 146, btnTop, btnBottom, U"Check for Updates",
+			20, 170, btnTop, btnBottom, U"Check for Updates",
 			gui_chineseAbout_cb_checkUpdate, nullptr, GuiButton_DEFAULT);
 		theChineseAbout.homepageButton = GuiButton_createShown (theChineseAbout.dialog,
-			158, 268, btnTop, btnBottom, U"Homepage",
+			182, 292, btnTop, btnBottom, U"Homepage",
 			gui_chineseAbout_cb_homepage, nullptr, 0);
 		theChineseAbout.downloadButton = GuiButton_createShown (theChineseAbout.dialog,
-			280, 390, btnTop, btnBottom, U"Releases",
+			304, 414, btnTop, btnBottom, U"Releases",
 			gui_chineseAbout_cb_download, nullptr, 0);
 		theChineseAbout.closeButton = GuiButton_createShown (theChineseAbout.dialog,
-			414, dialogWidth - 20, btnTop, btnBottom, U"Close",
+			440, dialogWidth - 20, btnTop, btnBottom, U"Close",
 			gui_chineseAbout_cb_close, nullptr, GuiButton_CANCEL);
 
 		refreshChineseAboutTexts ();
