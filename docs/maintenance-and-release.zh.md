@@ -8,7 +8,7 @@
 
 同一基础版本的修复递增修订号，例如 `v7.0.03-jeoitim.2`。上游切换到新 Praat 版本后，再更新基础部分。首次公开测试可使用 `v7.0.03-jeoitim.1-rc.1`，并在 GitHub 标记为 prerelease。
 
-每次发版应记录 tag、修改提交、上游基线提交、编译工具链和文件 SHA-256。关于页显示基础版本 7.0.03，检查更新窗口使用完整发行版本号。两者应与 Release 标题及说明一致。
+每次发版应记录 tag、修改提交、上游基线提交、编译工具链和文件 SHA-256。“关于 Praat 修改版…”同时显示基础版本和完整发行版本号，检查更新时使用完整发行版本号。两者应与 Release 标题及说明一致。
 
 ## 2. 构建与草稿发布流程
 
@@ -35,7 +35,7 @@ git pull --ff-only origin jeoitim-modified
 .\build-windows.ps1
 ```
 
-关闭占用同一路径的程序后再构建。检查 `dist/PraatChineseModified-7.0.03-modified`，至少应包含：
+关闭占用同一路径的程序后再构建。检查 `dist/PraatChineseModified-7.0.03-jeoitim.2`，至少应包含：
 
 ```text
 PraatChineseModified.exe
@@ -45,7 +45,6 @@ assets/
   fonts/
   platform/
   docs/
-  about.html
   icon.png
 ffmpeg.exe
 ffplay.exe
@@ -63,10 +62,10 @@ gpl-3.0.txt
 
 使用自动发布流程时，不需要再执行下面的手动打包与创建草稿步骤。以下命令作为本地构建和手动发布的备用方式。
 
-下面示例使用首个正式修改版 tag。若它已经存在，应选择下一修订号。
+下面示例使用 v7.0.03-jeoitim.2。若它已经存在，应选择下一修订号。
 
 ```powershell
-$releaseTag = 'v7.0.03-jeoitim.1'
+$releaseTag = 'v7.0.03-jeoitim.2'
 git tag -a $releaseTag -m "Praat 修改版 $releaseTag"
 git push origin $releaseTag
 
@@ -75,7 +74,7 @@ New-Item -ItemType Directory -Path $releaseFolder -Force | Out-Null
 
 $runtimeZip = Join-Path $releaseFolder "PraatChineseModified-$releaseTag-Windows-x64.zip"
 $sourceZip = Join-Path $releaseFolder "PraatChineseModified-$releaseTag-source.zip"
-Compress-Archive -LiteralPath 'dist/PraatChineseModified-7.0.03-modified' -DestinationPath $runtimeZip
+Compress-Archive -LiteralPath 'dist/PraatChineseModified-7.0.03-jeoitim.2' -DestinationPath $runtimeZip
 git archive --format=zip --prefix=PraatChineseModified-source/ "--output=$sourceZip" $releaseTag
 
 $checksumFile = Join-Path $releaseFolder 'SHA256SUMS.txt'
@@ -88,7 +87,7 @@ $checksumLines = Get-FileHash -LiteralPath $runtimeZip,$sourceZip -Algorithm SHA
 
 ### 3.4 先创建草稿 Release
 
-编辑 `docs/release-notes-v7.0.03-jeoitim.1.md`，确认内容与实际验证范围一致。然后执行：
+编辑 `docs/release-notes-v7.0.03-jeoitim.2.md`，确认内容与实际验证范围一致。然后执行：
 
 ```powershell
 gh release create $releaseTag $runtimeZip $sourceZip $checksumFile `
@@ -96,7 +95,7 @@ gh release create $releaseTag $runtimeZip $sourceZip $checksumFile `
   --verify-tag `
   --draft `
   --title "Praat 修改版 $releaseTag" `
-  --notes-file docs/release-notes-v7.0.03-jeoitim.1.md
+  --notes-file docs/release-notes-v7.0.03-jeoitim.2.md
 ```
 
 候选版在创建时再加 `--prerelease`。`--verify-tag` 要求 tag 已在远程存在，防止 CLI 自动在默认分支创建另一个 tag。
@@ -174,4 +173,4 @@ Windows 使用 MinGW-w64 / MSYS2，Linux 使用 GTK 与系统音频库，macOS �
 
 修改词表后执行 python tools/build_bei_terms.py，再用 python tools/build_bei_terms.py --check 检查。生成的 sys/praat_bei_terms.inc 随源码保存。上游 TSV 和嵌入表先加载，修改版词表最后覆盖显示文本，保留脚本原命令和已登记的旧译名。新词条同步检查简体、繁体、英文以及“常用”菜单。
 
-Windows 上通过 tests/chinese/run_analysis_controls.py 检查独立测试进程中的菜单与复选框状态，参数为测试包可执行文件。另用 run_editor_measurements.py 检查双选区及 TextGrid 长于 Sound 时移出和移回声音范围的语图提取，run_analysis_regressions.py 检查新旧结果统计。测试只用专用验证目录和合成样本。
+Windows 上通过 tests/chinese/run_analysis_controls.py 检查独立测试进程中的菜单与复选框状态，参数为测试包可执行文件。脚本还检查旧关于命令与两个菜单入口是否共用同一窗口，比较四个快捷键和对应菜单打开的参数窗，并验证 TextGrid 不触发这些测量。另用 run_editor_measurements.py 检查双选区及 TextGrid 长于 Sound 时移出和移回声音范围的语图提取，run_analysis_regressions.py 检查新旧结果统计。测试只用专用验证目录和合成样本。

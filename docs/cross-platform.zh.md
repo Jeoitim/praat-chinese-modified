@@ -24,7 +24,7 @@
 .\build-windows.ps1
 ```
 
-可用 `-Jobs 4` 调整并行数量，或用 `-PackageDirectory` 指定新输出目录。可执行文件先生成到 `build`，完整包默认位于 `dist/PraatChineseModified-7.0.03-modified`。保留整包资源后运行 `PraatChineseModified.exe`。
+可用 `-Jobs 4` 调整并行数量，或用 `-PackageDirectory` 指定新输出目录。可执行文件先生成到 `build`，完整包默认位于 `dist/PraatChineseModified-7.0.03-jeoitim.2`。保留整包资源后运行 `PraatChineseModified.exe`。
 
 CI 使用 MSYS2 CLANG64 的工具链，并以 `x64v1` 为目标。修改版不使用原参考安装包的 `setup.exe`，也不向 `C:\scrpt` 部署脚本。
 
