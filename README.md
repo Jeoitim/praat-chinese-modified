@@ -11,11 +11,11 @@
 
 Praat 修改版由 **jeoitim** 维护，直接 fork 自 **KasumiKitsune/praat-simplified-chinese** 的 `modern` 分支。在保留现代界面和汉化帮助手册的基础上，加入贝先明、向柠提供的汉化及自定义内容，调整术语、资源位置和作者署名。这些汉化及自定义内容来自公众号“实验语音学与praat软件”提供的源码和安装包。
 
-当前基础版本为 Praat **7.0.02**，开发分支为 `jeoitim-modified`。项目提供 **Windows x64、Linux x64、macOS 通用应用**的构建和完整资源打包流程。平台验证范围与设备限制见 [跨平台指南](docs/cross-platform.zh.md)。
+当前基础版本为 Praat **7.0.03**，开发分支为 `jeoitim-modified`。项目提供 **Windows x64、Linux x64、macOS 通用应用**的构建和完整资源打包流程。平台验证范围与设备限制见 [跨平台指南](docs/cross-platform.zh.md)。
 
 ## 界面预览
 
-![Praat 中文修改版 Windows 界面，展示对象窗口和声音编辑器中的波形、语谱、基频与共振峰](docs/screenshots/praat-windows.png)
+![Praat 中文修改版 Windows 界面，展示对象窗口和声音编辑器中的波形、语图、基频与共振峰](docs/screenshots/praat-windows.png)
 
 *Windows 版本的对象窗口与声音编辑器。Linux 和 macOS 使用各自的平台控件，界面外观有所不同。*
 
@@ -50,8 +50,9 @@ Praat 修改版由 **jeoitim** 维护，直接 fork 自 **KasumiKitsune/praat-si
 
 ### 2.2 本修改版追加的内容
 
-- 加入 97 个增强菜单，随包提供 91 份增强脚本。
-- 汉化术语以贝先明、向柠提供的内容为参考，再补充上游翻译；统一使用“语谱”“基频”等用语。
+- 加入 97 个增强菜单，随包提供 91 份增强脚本。声音编辑器最右侧的“常用”菜单可直接测量幅度积、频带能量、基频和共振峰。
+- 语图、基频、音强、共振峰和脉冲的菜单勾选与底部复选框双向同步。通过“显示分析…”批量更改时也会同步。
+- 汉化术语以贝先明、向柠提供的内容为参考，再补充上游翻译；统一使用“语图”“基频”“音强”等用语。
 - 补齐图例、时间栏、窗口标题、退出确认、加载提示及常见分析提示的汉化。
 - 将内置资源放在程序目录的 `assets/legacy`，将默认分析数据和配置分别放在程序旁的 `data`、`settings` 中。
 - 修正隐藏兼容命令的菜单层级，避免“查询”等下拉菜单被摊开到右侧动作栏。
@@ -69,6 +70,8 @@ Praat 修改版由 **jeoitim** 维护，直接 fork 自 **KasumiKitsune/praat-si
 - 修复声调相对、绝对时长绘图的列名和保存问题；起伏度计算用明确的公式处理 50 Hz、64 Hz 参考频率。
 - 适配语调绘图的参数和当前命令，支持 Hz、半音及 TextGrid 标注，保存图形和数值表。
 - 修复按指定列统计的图表保存名称、元音散点图等参数表单的默认值，以及部分脚本将正常完成报告为错误的问题。
+- “语图”菜单中的“测量塞擦音时长和能量分布模式”先选空白段，再选摩擦段。默认在原 8 列后追加 Sound 对象名、gap 和 VOT 两段选区的起止秒数，VOT 对应手选的摩擦段。关闭附加信息选项可按原 8 列输出。
+- 结果默认追加到 data/affricate.txt。若已有文件列数与本次不同，将另存为 affricate-13.txt 或 affricate-8.txt。遇到混列会停止追加。统计绘图只使用前 8 列，旧数据无需补录。
 - 基频、幅度积等测量结果默认写入 `data`；自动标注可选择写回用户指定的数据目录，或另存到 `data`。
 - Windows 图形导出为 PNG，macOS、Linux 导出为 PDF。增加实际数据、输入完整性、统计绘图及编辑器测量回归测试；设备相关分支仍需实机验证。
 
@@ -76,7 +79,7 @@ Praat 修改版由 **jeoitim** 维护，直接 fork 自 **KasumiKitsune/praat-si
 
 本项目保留 KasumiKitsune 的现代界面、播放器和汉化手册，并在此基础上补齐中文提示、修改版窗口名称、关于页与组件署名。修正退出提示、隐藏兼容菜单层级、关于页自动关闭及 Windows 清单、私有字体加载等问题。脚本表单按说明文字的实际控件高度预留空间，修复说明行遮挡下一行复选框等控件的问题；首次打开、调整窗口大小和滚动时采用一致布局。
 
-源码增加独立的 `praat_chinese`、`praat_legacy_io` 兼容模块，负责增强菜单、旧命令、资源与只读表格导入。必要的上游接入集中在启动入口、脚本资源变量、配置路径及部分兼容命令注册；配置、数据和本进程临时文件采用便携目录。基频、共振峰等声学分析算法继续使用上游实现，后续修复优先放在脚本或扩展中。
+源码增加独立的 `praat_chinese`、`praat_legacy_io` 兼容模块，负责增强菜单、旧命令、资源与只读表格导入。必要的上游接入集中在启动入口、脚本资源变量、配置路径及部分兼容命令注册；配置、数据和本进程临时文件采用便携目录。在 7.0.03 基础上回移 Praat 7.0.04 中的静音裁剪和语图绘制修复。基频、共振峰等声学分析算法继续使用上游实现，后续修复优先放在脚本或扩展中。
 
 三个平台均提供完整资源打包和自动构建验证；macOS 通用应用采用临时签名，尚未公证。具体平台与设备限制见 [跨平台指南](docs/cross-platform.zh.md)。
 
@@ -85,14 +88,14 @@ Praat 修改版由 **jeoitim** 维护，直接 fork 自 **KasumiKitsune/praat-si
 | 组件或内容 | 作者 | 来源 |
 | :--- | :--- | :--- |
 | 修改版维护、内容补入与本项目调整 | jeoitim | [本仓库](https://github.com/Jeoitim/praat-chinese-modified) |
-| 中文汉化及自定义内容 | 贝先明、向柠 | 公众号“实验语音学与praat软件”提供的源码和安装包；本次参考安装包为汉化修改版 6.0，脚本保留各自原署名 |
+| 中文汉化及自定义内容 | 贝先明、向柠 | 公众号“实验语音学与praat软件”提供的源码和安装包；本次参考安装包为汉化修改版 6.1，脚本保留各自原署名 |
 | 现代界面、播放器、快捷操作及汉化帮助手册 | KasumiKitsune 及项目贡献者 | [praat-simplified-chinese](https://github.com/KasumiKitsune/praat-simplified-chinese) |
 | Praat 核心程序与原始算法 | Paul Boersma、David Weenink、Anastasia Shchupak 及各模块贡献者 | [Praat](https://github.com/praat/praat) / [praat.org](https://praat.org) |
 | Doulos SIL 国际音标字体 | SIL International | 随参考安装包提供，许可见 [OFL.txt](assets/fonts/OFL.txt) |
 
 完整来源、补充实现的差异及第三方许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
-当前开发基线：KasumiKitsune `modern` 分支，提交 `17b9c1d82bf1e5a2d6e60e5af40d9ad1faa9bc2c`。
+当前开发基线为 KasumiKitsune `modern` 分支，提交 `3c9099348f027facdf0cd109d5c1d9d5c323b122`。
 
 ## 4. 下载与使用
 
@@ -118,7 +121,7 @@ Praat 修改版由 **jeoitim** 维护，直接 fork 自 **KasumiKitsune/praat-si
 
 ### 5.2 “不使用 C:\scrpt”具体指什么
 
-这里指的是公众号“实验语音学与praat软件”提供的参考安装包的资源部署方式：本次参考的汉化修改版 6.0 通过安装脚本，将自定义脚本和配套文件复制到 `C:\scrpt`。
+这里指的是公众号“实验语音学与praat软件”提供的参考安装包的资源部署方式：本次参考的汉化修改版 6.1 通过安装脚本，将自定义脚本和配套文件复制到 `C:\scrpt`。
 
 本修改版改为从程序自身的资源目录加载这些内置脚本，不再向 `C:\scrpt` 安装、复制或更新它们。已有的 `C:\scrpt` 不会被自动删除，也不会被自动迁移。
 
@@ -142,7 +145,7 @@ Praat 修改版由 **jeoitim** 维护，直接 fork 自 **KasumiKitsune/praat-si
 .\build-windows.ps1
 ```
 
-输出位于 `dist/PraatChineseModified-7.0.02-modified`。构建脚本打包增强资源、字体、许可和辅助工具，并针对当前工具链处理 Windows 清单。编译前应关闭正在使用同一输出文件的程序。
+输出位于 `dist/PraatChineseModified-7.0.03-modified`。构建脚本打包增强资源、字体、许可和辅助工具，并针对当前工具链处理 Windows 清单。编译前应关闭正在使用同一输出文件的程序。
 
 ### 7.2 Linux 与 macOS
 
@@ -152,7 +155,7 @@ Windows 的现代控件来自上游 Win32 实现，其他平台使用 GTK 或 Co
 
 ## 8. 版本发布与上游同步
 
-发行版本使用 Praat 基础版本和修改版修订号标记，例如 `v7.0.02-jeoitim.1`。同一基础版本的后续修订递增为 `.2`、`.3`，候选版带有 `-rc.1` 等后缀。用户可在 [Releases](https://github.com/Jeoitim/praat-chinese-modified/releases) 下载对应平台的完整包；脚本、字体及其他资源应随程序一起保留。
+发行版本使用 Praat 基础版本和修改版修订号标记，例如 `v7.0.03-jeoitim.1`。同一基础版本的后续修订递增为 `.2`、`.3`，候选版带有 `-rc.1` 等后缀。用户可在 [Releases](https://github.com/Jeoitim/praat-chinese-modified/releases) 下载对应平台的完整包；脚本、字体及其他资源应随程序一起保留。
 
 贡献者以 `jeoitim-modified` 为开发基线，通过本仓库的 PR 提交修改；上游同步 PR 使用普通 merge 保留历史。`modern` 分支保留 KasumiKitsune 上游代码，上游更新经独立同步分支处理冲突、构建和测试后合入。已发布的 tag 固定到对应源码，不移动或覆盖。
 

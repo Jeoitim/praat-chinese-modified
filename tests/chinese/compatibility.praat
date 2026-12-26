@@ -54,3 +54,10 @@ assert abs(pitch - 200) < 0.5
 appendFileLine: output_file$, "PASS: exact legacy numeric compatibility, bundled resources, Sound/WAV/Pitch"
 runScript: applicationDirectory$ + "/assets/legacy/by.praat"
 appendFileLine: output_file$, "PASS: supplied replacement tone diagram script"
+
+# A short voiced fragment inside silence should not cause the entire interval to be cut.
+Create Sound from formula: "short_fragment", 1, 0, 1, 44100, "if x > 0.49 and x < 0.51 then 0.3*sin(2*pi*200*x) else 0 fi"
+Trim silences: 0.08, "yes", 100, 0, -35, 0.1, 0.3, "no", "trimmed"
+remaining = Get total duration
+assert abs (remaining - 1) < 1e-9
+appendFileLine: output_file$, "PASS: preserve a short voiced fragment when trimming would remove everything"

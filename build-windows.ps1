@@ -36,7 +36,7 @@ try {
     Copy-Item -LiteralPath 'README.md','THIRD_PARTY_NOTICES.md','main/gpl-3.0.txt' -Destination $packageDirectory -Force
     $packageDocs = Join-Path $packageDirectory 'docs'
     New-Item -ItemType Directory -Path $packageDocs -Force | Out-Null
-    Copy-Item -LiteralPath 'docs/maintenance-and-release.zh.md','docs/release-notes-v7.0.02-jeoitim.1.md','docs/cross-platform.zh.md','docs/enhanced-script-design.zh.md' -Destination $packageDocs -Force
+    Copy-Item -LiteralPath 'docs/maintenance-and-release.zh.md','docs/cross-platform.zh.md','docs/enhanced-script-design.zh.md' -Destination $packageDocs -Force
     foreach ($readmeImage in @('docs/pictures/icon.png','docs/screenshots/praat-windows.png')) {
         $imageDestination = Join-Path $packageDirectory $readmeImage
         New-Item -ItemType Directory -Path (Split-Path $imageDestination) -Force | Out-Null

@@ -235,43 +235,6 @@ static void openUrlInBrowser (const std::string& url) {
 	#endif
 }
 
-static std::string extractJsonStringField (const std::string& json, const char *fieldName) {
-	const std::string needle = std::string ("\"") + fieldName + "\"";
-	size_t pos = json.find (needle);
-	while (pos != std::string::npos) {
-		size_t colon = pos + needle.size ();
-		while (colon < json.size () && (json [colon] == ' ' || json [colon] == '\t' || json [colon] == '\r' || json [colon] == '\n'))
-			++ colon;
-		if (colon < json.size () && json [colon] == ':') {
-			size_t q = colon + 1;
-			while (q < json.size () && (json [q] == ' ' || json [q] == '\t' || json [q] == '\r' || json [q] == '\n'))
-				++ q;
-			if (q < json.size () && json [q] == '"') {
-				++ q;
-				std::string out;
-				while (q < json.size ()) {
-					char c = json [q ++];
-					if (c == '\\' && q < json.size ()) {
-						char esc = json [q ++];
-						if (esc == '"' || esc == '\\' || esc == '/')
-							out.push_back (esc);
-						else if (esc == 'n')
-							out.push_back ('\n');
-						else if (esc == 't')
-							out.push_back ('\t');
-					} else if (c == '"') {
-						return out;
-					} else {
-						out.push_back (c);
-					}
-				}
-			}
-		}
-		pos = json.find (needle, pos + needle.size ());
-	}
-	return {};
-}
-
 struct ParsedZhVersion {
 	std::vector <int> baseParts;
 	std::vector <int> zhParts;
@@ -302,10 +265,10 @@ static ParsedZhVersion parseZhVersionTag (const std::string& tag) {
 	for (char& c : lower)
 		if (c >= 'A' && c <= 'Z')
 			c = static_cast <char> (c - 'A' + 'a');
-	size_t zhPos = lower.find ("zh");
+	size_t zhPos = lower.find ("-jeoitim.");
 	if (zhPos != std::string::npos) {
 		out.baseParts = parseNumericSequence (lower.substr (0, zhPos));
-		out.zhParts   = parseNumericSequence (lower.substr (zhPos + 2));
+		out.zhParts   = parseNumericSequence (lower.substr (zhPos + 9));
 	} else {
 		out.baseParts = parseNumericSequence (lower);
 	}
@@ -341,7 +304,7 @@ static bool extractTagFromReleaseUrl (const std::string& url, std::string& tagOu
 	pos += marker.size ();
 	size_t end = url.find_first_of ("/?#", pos);
 	tagOut = (end == std::string::npos) ? url.substr (pos) : url.substr (pos, end - pos);
-	return ! tagOut.empty ();
+	return tagOut.find ("-jeoitim.") != std::string::npos;
 }
 
 #if defined (_WIN32)
@@ -466,32 +429,6 @@ static bool fetchLatestReleaseInfo (std::string& tagOut, std::string& urlOut) {
 				return true;
 			}
 		}
-		// Source 2: jsDelivr CDN mirror of docs/version.json (direct access in China without proxy)
-		{
-			std::string body, finalUrl;
-			if (winInetFetchUrl (PRAAT_ZH_CDN_VER_URL_W, body, finalUrl, false)) {
-				tagOut = extractJsonStringField (body, "tag_name");
-				urlOut = extractJsonStringField (body, "html_url");
-				if (! tagOut.empty ()) {
-					if (urlOut.empty ())
-						urlOut = Melder_peek32to8 (PRAAT_ZH_RELEASES_URL);
-					return true;
-				}
-			}
-		}
-		// Source 3: GitHub Pages docs/version.json fallback
-		{
-			std::string body, finalUrl;
-			if (winInetFetchUrl (PRAAT_ZH_PAGES_VER_URL_W, body, finalUrl, false)) {
-				tagOut = extractJsonStringField (body, "tag_name");
-				urlOut = extractJsonStringField (body, "html_url");
-				if (! tagOut.empty ()) {
-					if (urlOut.empty ())
-						urlOut = Melder_peek32to8 (PRAAT_ZH_RELEASES_URL);
-					return true;
-				}
-			}
-		}
 		return false;
 	#else
 		// Source 1: GitHub releases/latest redirect URL (zero API rate-limit)
@@ -503,21 +440,6 @@ static bool fetchLatestReleaseInfo (std::string& tagOut, std::string& urlOut) {
 			{
 				urlOut = finalUrl;
 				return true;
-			}
-		}
-		// Source 2 & 3: jsDelivr CDN -> GitHub Pages static version.json
-		const char *jsonUrls [] = { PRAAT_ZH_CDN_VER_URL_8, PRAAT_ZH_PAGES_VER_URL_8 };
-		for (const char *u : jsonUrls) {
-			std::string body;
-			const std::string cmd = std::string ("curl -fsSL --max-time 6 -A Praat-ZH-Updater/1.0 \"") + u + "\" 2>/dev/null";
-			if (posixCurlFetchText (cmd.c_str (), body)) {
-				tagOut = extractJsonStringField (body, "tag_name");
-				urlOut = extractJsonStringField (body, "html_url");
-				if (! tagOut.empty ()) {
-					if (urlOut.empty ())
-						urlOut = Melder_peek32to8 (PRAAT_ZH_RELEASES_URL);
-					return true;
-				}
 			}
 		}
 		return false;
@@ -708,10 +630,10 @@ static void refreshChineseAboutTexts () {
 	if (! theChineseAbout.dialog)
 		return;
 
-	GuiShell_setTitle (theChineseAbout.dialog, trZh (U"About Praat Chinese Edition", U"关于 Praat 中文版"));
+	GuiShell_setTitle (theChineseAbout.dialog, trZh (U"About Praat Modified Edition", U"关于 Praat 修改版"));
 
 	if (theChineseAbout.titleLabel)
-		GuiLabel_setText (theChineseAbout.titleLabel, trZh (U"Praat Chinese Edition", U"Praat 中文版"));
+		GuiLabel_setText (theChineseAbout.titleLabel, trZh (U"Praat Modified Edition", U"Praat 修改版"));
 
 	if (theChineseAbout.versionLabel) {
 		conststring32 edition = trZh (PRAAT_ZH_EDITION_EN, PRAAT_ZH_EDITION_ZH);
@@ -923,7 +845,7 @@ void praat_showChineseAbout () {
 		const int dialogHeight = 310;
 		theChineseAbout.dialog = GuiDialog_create (theCurrentPraatApplication -> topShell,
 			120, 120, dialogWidth, dialogHeight,
-			trZh (U"About Praat Chinese Edition", U"关于 Praat 中文版"),
+			trZh (U"About Praat Modified Edition", U"关于 Praat 修改版"),
 			gui_chineseAbout_cb_goAway, nullptr, GuiDialog_Modality::MODELESS);
 
 		theChineseAbout.logoArea = GuiDrawingArea_createShown (theChineseAbout.dialog,
