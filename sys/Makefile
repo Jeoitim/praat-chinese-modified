@@ -38,4 +38,6 @@ libsys.a: $(OBJECTS)
 	$(AR) cq libsys.a $(OBJECTS)
 	$(RANLIB) libsys.a
 
+praat_translate.o: praat_bei_terms.inc
+
 $(OBJECTS): *.h ../kar/*.h ../melder/*.h ../dwsys/*.h

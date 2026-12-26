@@ -178,10 +178,10 @@ DIRECT (PRAAT__BilingualTable) {
 		MelderInfo_writeLine (U"【第一部分：按类别排列 (Sorted by Category)】\n");
 		
 		MelderInfo_writeLine (U"一、 核心语音学与声学");
-		MelderInfo_writeLine (U"  Pitch                 ===>  音高（及其派生：Pitch floor 音高下限 / Pitch ceiling 音高上限）");
+		MelderInfo_writeLine (U"  Pitch                 ===>  基频（及其派生：Pitch floor 基频下限 / Pitch ceiling 基频上限）");
 		MelderInfo_writeLine (U"  Intensity             ===>  音强");
 		MelderInfo_writeLine (U"  Formant               ===>  共振峰");
-		MelderInfo_writeLine (U"  Spectrogram           ===>  声谱图");
+		MelderInfo_writeLine (U"  Spectrogram           ===>  语图");
 		MelderInfo_writeLine (U"  Spectrum              ===>  频谱");
 		MelderInfo_writeLine (U"  Pulses                ===>  脉冲");
 		MelderInfo_writeLine (U"  Harmonicity           ===>  谐噪比");
@@ -221,15 +221,15 @@ DIRECT (PRAAT__BilingualTable) {
 		MelderInfo_writeLine (U"");
 		
 		MelderInfo_writeLine (U"四、 层级衍生对象与各种特殊视图");
-		MelderInfo_writeLine (U"  PitchTier             ===>  音高层");
+		MelderInfo_writeLine (U"  PitchTier             ===>  基频层");
 		MelderInfo_writeLine (U"  IntensityTier         ===>  音强层");
 		MelderInfo_writeLine (U"  DurationTier          ===>  时长层");
 		MelderInfo_writeLine (U"  AmplitudeTier         ===>  振幅层");
 		MelderInfo_writeLine (U"  FormantGrid           ===>  共振峰网格");
 		MelderInfo_writeLine (U"  KlattGrid             ===>  KlattGrid（声学合成专用）");
 		MelderInfo_writeLine (U"  Cochleagram           ===>  耳蜗图");
-		MelderInfo_writeLine (U"  BarkSpectrogram       ===>  巴克声谱图 / Bark声谱图");
-		MelderInfo_writeLine (U"  MelSpectrogram        ===>  Mel 声谱图");
+		MelderInfo_writeLine (U"  BarkSpectrogram       ===>  巴克语图 / Bark语图");
+		MelderInfo_writeLine (U"  MelSpectrogram        ===>  Mel 语图");
 		MelderInfo_writeLine (U"  PowerCepstrogram      ===>  倒谱图");
 		MelderInfo_writeLine (U"");
 		
@@ -253,7 +253,7 @@ DIRECT (PRAAT__BilingualTable) {
 		MelderInfo_writeLine (U"  Artword               ===>  发音词");
 		MelderInfo_writeLine (U"  Aspiration            ===>  送气");
 		MelderInfo_writeLine (U"  Autocorrelation       ===>  自相关");
-		MelderInfo_writeLine (U"  BarkSpectrogram       ===>  巴克声谱图 / Bark声谱图");
+		MelderInfo_writeLine (U"  BarkSpectrogram       ===>  巴克语图 / Bark语图");
 		MelderInfo_writeLine (U"  Boundary              ===>  边界");
 		MelderInfo_writeLine (U"  Breathiness           ===>  气声");
 		MelderInfo_writeLine (U"  BSS (Blind source separation) ===> 盲源分离");
@@ -282,12 +282,12 @@ DIRECT (PRAAT__BilingualTable) {
 		MelderInfo_writeLine (U"  LPC (Linear Predictive Coding) ===> LPC / 线性预测编码");
 		MelderInfo_writeLine (U"  Ltas (Long-term average spectrum) ===> 长期平均谱");
 		MelderInfo_writeLine (U"  Manipulation          ===>  操控对象");
-		MelderInfo_writeLine (U"  MelSpectrogram        ===>  Mel 声谱图");
+		MelderInfo_writeLine (U"  MelSpectrogram        ===>  Mel 语图");
 		MelderInfo_writeLine (U"  MFCC                  ===>  倒谱系数 (MFCC)");
 		MelderInfo_writeLine (U"  Multidimensional scaling ===> 多维标度分析");
 		MelderInfo_writeLine (U"  Open phase            ===>  开放相位");
-		MelderInfo_writeLine (U"  Pitch                 ===>  音高（及其派生：Pitch floor 音高下限 / Pitch ceiling 音高上限）");
-		MelderInfo_writeLine (U"  PitchTier             ===>  音高层");
+		MelderInfo_writeLine (U"  Pitch                 ===>  基频（及其派生：Pitch floor 基频下限 / Pitch ceiling 基频上限）");
+		MelderInfo_writeLine (U"  PitchTier             ===>  基频层");
 		MelderInfo_writeLine (U"  Point tier            ===>  点层");
 		MelderInfo_writeLine (U"  PointProcess          ===>  点过程");
 		MelderInfo_writeLine (U"  PowerCepstrogram      ===>  倒谱图");
@@ -295,7 +295,7 @@ DIRECT (PRAAT__BilingualTable) {
 		MelderInfo_writeLine (U"  Pulses                ===>  脉冲");
 		MelderInfo_writeLine (U"  Shepard tone          ===>  谢泼德音");
 		MelderInfo_writeLine (U"  Spectral tilt         ===>  频谱倾斜");
-		MelderInfo_writeLine (U"  Spectrogram           ===>  声谱图");
+		MelderInfo_writeLine (U"  Spectrogram           ===>  语图");
 		MelderInfo_writeLine (U"  Spectrum              ===>  频谱");
 		MelderInfo_writeLine (U"  TableOfReal           ===>  实数表");
 		MelderInfo_writeLine (U"  Tableau grammars      ===>  表格语法（用于优选论 OT）");

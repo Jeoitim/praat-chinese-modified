@@ -171,7 +171,7 @@ autostring32 praat_python_getScriptTemplate () {
 		U"for obj in selected:\n"
 		U"    print(f\"  • [ID {obj['id']}] {obj['class']}: {obj['name']}\")\n\n"
 		U"# 2. 直接调用 Praat 原生算法与指令\n"
-		U"# 例如遍历选中的 Sound，调用 Praat 的 To Pitch (ac) 提取音高，并重命名：\n"
+		U"# 例如遍历选中的 Sound，调用 Praat 的 To Pitch (ac) 提取基频，并重命名：\n"
 		U"for obj in selected:\n"
 		U"    if obj['class'] == 'Sound':\n"
 		U"        praat.select(obj['id'])\n"
@@ -342,7 +342,7 @@ autostring32 praat_python_getExampleBatch () {
 		);
 	}
 	return Melder_dup (
-		U"# 示例：批量为选中的 Sound 对象提取音高与共振峰\n"
+		U"# 示例：批量为选中的 Sound 对象提取基频与共振峰\n"
 		U"import praat\n\n"
 		U"print(\"🚀 开始批量分析选中的音频...\")\n"
 		U"selected = praat.get_selected()\n"
@@ -352,7 +352,7 @@ autostring32 praat_python_getExampleBatch () {
 		U"        sound_count += 1\n"
 		U"        # 1. 选中该音频\n"
 		U"        praat.select(obj['id'])\n"
-		U"        # 2. 提取音高 Pitch (自相关法 ac)\n"
+		U"        # 2. 提取基频 Pitch (自相关法 ac)\n"
 		U"        praat.call('To Pitch (ac)...', 0.0, 75, 15, 'yes', 0.03, 0.45, 0.01, 0.35, 0.14, 600)\n"
 		U"        praat.rename(f\"Pitch_{obj['name']}\")\n\n"
 		U"        # 3. 提取共振峰 Formant (Burg 法)\n"

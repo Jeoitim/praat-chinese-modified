@@ -10,6 +10,7 @@
 
 #include "praat_translate.h"
 #include "praat_i18n_data.h"
+#include "praat_bei_terms.inc"
 #include "Gui.h"
 #include "melder.h"
 
@@ -234,6 +235,27 @@ void parseManualsTsv (std::string_view payload) {
 		std::u32string zh = decodeUtf8AndUnescape (line.substr (t3 + 1));
 		if (title.empty() || parIdx < 0 || zh.empty())
 			continue;
+		// Localize display text, never the English link targets or paragraph hash.
+		// Keep perceptual pitch (感知音高) distinct from acoustic measurements.
+		auto replaceTerm = [&] (std::u32string_view from, std::u32string_view to) {
+			size_t at = 0;
+			while ((at = zh.find (from, at)) != std::u32string::npos) {
+				zh.replace (at, from.size(), to);
+				at += to.size();
+			}
+		};
+		replaceTerm (U"声谱图", U"语图");
+		replaceTerm (U"语谱图", U"语图");
+		replaceTerm (U"Pitch（基频/音高）", U"Pitch（基频）");
+		replaceTerm (U"Pitch（音高）", U"Pitch（基频）");
+		replaceTerm (U"图像窗口", U"绘图窗口");
+		if (zh.find (U"音高") != std::u32string::npos) {
+			for (const auto suffix : { U"编辑器", U"层", U"曲线", U"分析", U"设置", U"下限", U"上限", U"范围", U"周期", U"点", U"列表", U"候选", U"菜单" })
+				replaceTerm (std::u32string (U"音高") + suffix, std::u32string (U"基频") + suffix);
+			replaceTerm (U"显示音高", U"显示基频");
+			replaceTerm (U"获取音高", U"获取基频");
+		}
+		replaceTerm (U"强度轮廓", U"音强曲线");
 		g_manual_zh_CN.insert (title, parIdx, enHash, zh);
 		g_manual_zh_TW.insert (title, parIdx, enHash, convertS2TString (zh));
 	}
@@ -337,6 +359,8 @@ void initTablesOnce () noexcept {
 				loadExternalLocaleDir (exeDir + "/../Resources");
 			#endif
 		}
+		// Keep upstream aliases for scripts, then apply the modified edition's labels.
+		parseUiTsv (kBeiTerms, true);
 	} catch (...) {
 	}
 }
@@ -463,6 +487,17 @@ bool trySynthesizeForward (const MelderI18nTable& tbl, std::u32string_view key, 
 		}
 	}
 
+	for (const auto& prefix : { std::pair { U"Loading ", U"正在加载 " }, { U"Reading ", U"正在读取 " },
+		{ U"Saving ", U"正在保存 " }, { U"Processing ", U"正在处理 " },
+		{ U"Opening ", U"正在打开 " }, { U"Computing ", U"正在计算 " } })
+	{
+		if (key.find (prefix.first) == 0) {
+			out = toTrad ? convertS2TString (prefix.second) : std::u32string (prefix.second);
+			out.append (key.substr (std::char_traits<char32_t>::length (prefix.first)));
+			return true;
+		}
+	}
+
 	// 3. Dynamic templates: "Undo <X>", "Redo <X>", "Quit <X>", "<Class> info", "class part \"<X>\":"
 	if (key.size() > 5 && key.substr (0, 5) == U"Undo ") {
 		std::u32string_view rest = key.substr (5);
@@ -525,6 +560,17 @@ const char32_t* Melder_trCtx (const char32_t* key, const char32_t* ctx) noexcept
 
 	const std::u32string_view kv (key);
 	const std::u32string_view cv (ctx ? ctx : U"");
+
+	// Only decorate the displayed script label. Keep stored command names intact.
+	const size_t offset = kv.front() == U'⁺' ? 1 : 0;
+	if (kv.substr (offset, 4) == U"Bei " || kv.substr (offset, 4) == U"bei ") {
+		std::u32string label (U"Ⓑ ");
+		label.append (kv.substr (offset + 4));
+		if (g_language_choice == 2)
+			label = convertS2TString (label);
+		if (const char32_t* cached = storeFallback (g_language_choice, kv, std::move (label)))
+			return cached;
+	}
 
 	// English mode: pure ASCII zero-overhead return; non-ASCII checks reverse alias table
 	if (g_language_choice == 0) {

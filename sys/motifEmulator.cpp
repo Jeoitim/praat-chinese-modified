@@ -1005,9 +1005,10 @@ static void _GuiNativizeWidget (GuiObject me) {
 				UINT beforeID = -1;
 				my nat.menu.handle = CreatePopupMenu ();
 				/*
-				 * Insert the menu before the Help menu, if that exists; otherwise, at the end.
+				 * Insert before Help, except for the modified edition's trailing shortcuts.
 				 */
-				for (menu = my parent -> firstChild; menu; menu = menu -> nextSibling) {
+				const bool shortcuts = str32equ (my name.get(), U"Legacy") || str32equ (my name.get(), U"常用");
+				for (menu = my parent -> firstChild; ! shortcuts && menu; menu = menu -> nextSibling) {
 					if (MEMBER (menu, PulldownMenu) && (str32equ (menu -> name.get(), U"Help") || str32equ (menu -> name.get(), U"\u5e2e\u52a9")) && menu != me) {
 						beforeID = (UINT) menu -> nat.menu./*handle*/id;
 						break;

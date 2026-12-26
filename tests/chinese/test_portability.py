@@ -1,5 +1,6 @@
 """Tests for platform contracts and paths, without changing devices or volumes."""
 import importlib.util
+import json
 import os
 import re
 import tempfile
@@ -22,6 +23,22 @@ words = module("word_tools", ROOT / "assets/platform/word_tools.py")
 
 
 class PortabilityTests(unittest.TestCase):
+    def test_bei_terms_are_current(self):
+        generator = module("build_bei_terms", ROOT / "tools/build_bei_terms.py")
+        self.assertEqual(generator.OUTPUT.read_bytes(), generator.render())
+        terms = json.loads(generator.SOURCE.read_text(encoding="utf-8"))
+        for name, label in [("Pitch", "基频"), ("Spectrogram", "语图"), ("Intensity", "音强"),
+                            ("Formants", "共振峰"), ("Pulses", "脉冲")]:
+            self.assertEqual(terms[name], label)
+            self.assertEqual(terms["Show " + name.lower()], "显示" + label)
+            self.assertEqual(terms["- Query " + name.lower() + ":"], "- 查询" + label + "：")
+        self.assertEqual(terms["Legacy"], "常用")
+        self.assertEqual(terms["- Edit pitch:"], "- 编辑基频：")
+        self.assertEqual(terms["- Edit duration:"], "- 编辑时长：")
+        for label in terms.values():
+            self.assertNotRegex(label, r"语谱|声谱图|音高|强度|基频频率")
+        self.assertNotIn("录制扬声器声音", " ".join(f.name for f in (ROOT/"assets/tools").iterdir()))
+
     def test_all_supplied_scripts_have_no_windows_shell_or_absolute_deployment(self):
         scripts = list((ROOT / "assets/legacy").glob("*.praat"))
         self.assertEqual(len(scripts), 91)

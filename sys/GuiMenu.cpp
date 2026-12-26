@@ -545,7 +545,7 @@ GuiMenu GuiMenu_createInWindow (GuiWindow window, conststring32 title, uint32 fl
 			const integer width = _GuiCocoaMenuButton_measureWidth (nil, nsTitle), height = 35 /*25*/;
 			integer x = window -> d_menuBarWidth, y = parentHeight + 1 - height;
 			NSUInteger resizingMask = NSViewMinYMargin;
-			const bool isHelpMenu = Melder_equ (title, U"Help");
+			const bool isHelpMenu = Melder_equ (title, U"Help") || Melder_equ (title, U"Legacy");
 			if (isHelpMenu) {
 				x = parentWidth + 1 - width;
 				if (x < window -> d_menuBarWidth)

@@ -2445,7 +2445,6 @@ void structSoundAnalysisArea :: v_createMenuItems_formant (EditorMenu menu) {
 }
 
 void structSoundAnalysisArea :: v_createMenus () {
-	Editor_addMenu(our functionEditor(),U"Legacy",0);
 	if (our v_hasSpectrogram () && our v_hasPitch () && our v_hasIntensity () && our v_hasPulses ()) {
 		EditorMenu menu = Editor_addMenu (our functionEditor(), U"Analyses", 0);
 		FunctionAreaMenu_addCommand (menu, U"Show analyses...", 0, menu_cb_showAnalyses, this);
