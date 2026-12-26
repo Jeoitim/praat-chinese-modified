@@ -423,10 +423,14 @@ void praat_chinese_init () {
     praat_addMenuCommandScript (U"SoundEditor",U"Formants",U"Bei 撤销上一步共振峰数据",U"",0,Melder_cat (base.c_str(),U"/assets/legacy/m.praat"));
     praat_addMenuCommandScript (U"SoundEditor",U"Formants",U"Bei 移动光标到共振峰极值处",U"",0,Melder_cat (base.c_str(),U"/assets/legacy/bm.praat"));
     praat_addMenuCommandScript (U"SoundEditor",U"Formants",U"Bei 测量共振峰",U"",0,Melder_cat (base.c_str(),U"/assets/legacy/b.praat"));
-    praat_addMenuCommandScript (U"SoundEditor",U"Legacy",U"Bei 测量幅度积",U"",0,Melder_cat (base.c_str(),U"/assets/legacy/p.praat"));
-    praat_addMenuCommandScript (U"SoundEditor",U"Legacy",U"Bei 测量频带能量(dB)",U"",0,Melder_cat (base.c_str(),U"/assets/legacy/ag.praat"));
-    praat_addMenuCommandScript (U"SoundEditor",U"Legacy",U"Bei 测量基频",U"",0,Melder_cat (base.c_str(),U"/assets/legacy/a.praat"));
-    praat_addMenuCommandScript (U"SoundEditor",U"Legacy",U"Bei 测量共振峰",U"",0,Melder_cat (base.c_str(),U"/assets/legacy/b.praat"));
+    praat_addMenuCommandScript (U"SoundEditor",U"Legacy",U"Bei 测量幅度积",U"",0,Melder_cat (base.c_str(),U"/assets/legacy/p.praat"),
+            GuiMenu_EXPLICIT_MODIFIERS | GuiMenu_OPTION | '1');
+    praat_addMenuCommandScript (U"SoundEditor",U"Legacy",U"Bei 测量频带能量(dB)",U"",0,Melder_cat (base.c_str(),U"/assets/legacy/ag.praat"),
+            GuiMenu_EXPLICIT_MODIFIERS | GuiMenu_OPTION | '2');
+    praat_addMenuCommandScript (U"SoundEditor",U"Legacy",U"Bei 测量基频",U"",0,Melder_cat (base.c_str(),U"/assets/legacy/a.praat"),
+            GuiMenu_EXPLICIT_MODIFIERS | GuiMenu_OPTION | '3');
+    praat_addMenuCommandScript (U"SoundEditor",U"Legacy",U"Bei 测量共振峰",U"",0,Melder_cat (base.c_str(),U"/assets/legacy/b.praat"),
+            GuiMenu_EXPLICIT_MODIFIERS | GuiMenu_OPTION | '4');
     praat_addMenuCommandScript (U"PitchEditor",U"Pitch",U"Bei 测量基频",U"",0,Melder_cat (base.c_str(),U"/assets/legacy/ac.praat"));
     praat_addMenuCommandScript (U"PitchTierEditor",U"PitchTier",U"Bei 测量基频",U"",0,Melder_cat (base.c_str(),U"/assets/legacy/ad.praat"));
     praat_addMenuCommandScript (U"TextGridEditor",U"Pitch",U"Bei 测量基频",U"",0,Melder_cat (base.c_str(),U"/assets/legacy/a.praat"));

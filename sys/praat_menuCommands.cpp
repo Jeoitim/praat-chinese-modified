@@ -261,7 +261,7 @@ GuiMenuItem praat_addMenuCommand_ (conststring32 window, conststring32 menu, con
 }
 
 void praat_addMenuCommandScript (conststring32 window, conststring32 menu, conststring32 title,
-	conststring32 after, integer depth, conststring32 script)
+	conststring32 after, integer depth, conststring32 script, uint32 editorShortcut)
 {
 	try {
 		Melder_assert (window && menu && title && after && script);
@@ -293,6 +293,7 @@ void praat_addMenuCommandScript (conststring32 window, conststring32 menu, const
 		command -> menu = Melder_dup_f (menu);
 		command -> title = ( title [0] != U'\0' ? Melder_dup_f (title) : autostring32() );   // allow old-fashioned untitled separators
 		command -> depth = depth;
+		command -> editorShortcut = editorShortcut;
 		command -> callback = ( script [0] != U'\0' ? DO_RunTheScriptFromAnyAddedMenuCommand : nullptr );   // null for a separator or cascade button
 		command -> executable = ( script [0] != U'\0' );
 		command -> noApi = true;
@@ -549,7 +550,7 @@ void praat_addCommandsToEditor (Editor me) {
 		Praat_Command command = theCommands.at [i];
 		if (str32equ (command -> window.get(), windowClassName))
 			Editor_addCommandScript (me, command -> menu.get(), command -> title.get(),
-					((uint32) command -> depth) << 16, command -> script.get());
+					(((uint32) command -> depth) << 16) | command -> editorShortcut, command -> script.get());
 	}
 }
 

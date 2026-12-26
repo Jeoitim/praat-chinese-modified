@@ -844,6 +844,7 @@ Thing_define (GuiMenuItem, GuiThing) {
 };
 
 /* Accelerators understood by GuiMenuItem: */
+#define GuiMenu_EXPLICIT_MODIFIERS  (1 << 15)   /* no implicit Ctrl/Command for printable keys */
 #define GuiMenu_OPTION  (1 << 24)
 #define GuiMenu_SHIFT  (1 << 25)
 #define GuiMenu_COMMAND  (1 << 26)
