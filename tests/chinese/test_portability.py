@@ -20,6 +20,13 @@ words = module("word_tools", ROOT / "assets/platform/word_tools.py")
 
 
 class PortabilityTests(unittest.TestCase):
+    def test_reviewed_bundled_scripts_are_current(self):
+        trusted = module("build_bundled_trust", ROOT / "tools/build_bundled_trust.py")
+        manifest = trusted.render()
+        self.assertEqual(trusted.OUTPUT.read_bytes(), manifest)
+        for file in (ROOT / "assets/legacy").glob("*.praat"):
+            self.assertIn(f'"legacy/{file.name}"'.encode("ascii"), manifest)
+
     def test_bei_terms_are_current(self):
         generator = module("build_bei_terms", ROOT / "tools/build_bei_terms.py")
         self.assertEqual(generator.OUTPUT.read_bytes(), generator.render())
@@ -48,14 +55,41 @@ class PortabilityTests(unittest.TestCase):
             self.assertNotRegex(code, r"'[\w]+\$'\\", script.name)
 
     def test_volume_actions_with_mock_endpoints(self):
-        from unittest.mock import Mock
+        from unittest.mock import Mock, patch
         api = Mock()
-        tools.set_windows_volume(api, "playback", 2)
-        api.GetSpeakers().EndpointVolume.SetMasterVolumeLevelScalar.assert_called_once_with(0.0, None)
-        api.GetMicrophone.assert_not_called()
-        tools.set_windows_volume(api, "recording", 3)
-        api.CreateDevice.assert_called_once_with(api.GetMicrophone())
-        api.CreateDevice.return_value.EndpointVolume.SetMasterVolumeLevelScalar.assert_called_once_with(1.0, None)
+        with patch.object(tools.platform, "system", return_value="Windows"), \
+                patch.object(tools, "windows_audio", return_value=api):
+            speaker = api.GetSpeakers.return_value.EndpointVolume
+            speaker.GetMasterVolumeLevelScalar.return_value = 0.62
+            self.assertEqual(tools.endpoint_volume("playback"), 62)
+            speaker.SetMasterVolumeLevelScalar.assert_not_called()
+            tools.endpoint_volume("playback", 37)
+            speaker.SetMasterVolumeLevelScalar.assert_called_once_with(0.37, None)
+            api.GetMicrophone.assert_not_called()
+            tools.volume("recording", 3)
+            api.CreateDevice.assert_called_once_with(api.GetMicrophone())
+            api.CreateDevice.return_value.EndpointVolume.SetMasterVolumeLevelScalar.assert_called_once_with(1.0, None)
+            tools.volume("playback", 2)
+            speaker.SetMasterVolumeLevelScalar.assert_called_with(0.0, None)
+            for invalid in (-1, 101, 0.7, True):
+                with self.assertRaises(ValueError):
+                    tools.endpoint_volume("playback", invalid)
+
+    def test_unix_volume_commands(self):
+        from unittest.mock import patch
+        with patch.object(tools, "executable", return_value="pactl"), \
+                patch.object(tools.subprocess, "check_output", return_value=b"L: 31% R: 44%") as read, \
+                patch.object(tools.subprocess, "run") as run:
+            with patch.object(tools.platform, "system", return_value="Linux"):
+                self.assertEqual(tools.endpoint_volume("recording"), 44)
+                run.assert_not_called()
+                tools.endpoint_volume("recording", 58)
+                self.assertEqual(run.call_args.args[0], ["pactl", "set-source-volume", "@DEFAULT_SOURCE@", "58%"])
+            with patch.object(tools.platform, "system", return_value="Darwin"):
+                read.return_value = b"64\n"
+                self.assertEqual(tools.endpoint_volume("playback"), 64)
+                tools.endpoint_volume("playback", 29)
+                self.assertEqual(run.call_args.args[0][-1], "set volume output volume 29")
 
     def test_analysis_scripts_use_portable_data_and_current_functions(self):
         for script in (ROOT / "assets/legacy").glob("*.praat"):

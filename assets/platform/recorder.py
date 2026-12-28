@@ -17,6 +17,7 @@ from media_io import HIDDEN, executable, ffmpeg_error, output_file
 
 RATE = 48000
 FPS = 25
+PREVIEW_SIZE = (192, 108)
 
 
 @dataclass(frozen=True)
@@ -181,25 +182,74 @@ def open_audio(api, sources):
                        on_format_change="fail", overflow="fail", cleanup_timeout_ms=2000)
 
 
+class Preview:
+    """A single replaceable RGB frame. The encoder never waits for Tk."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.latest = None
+
+    def read_frames(self, pipe):
+        size = PREVIEW_SIZE[0] * PREVIEW_SIZE[1] * 3
+        with pipe:
+            while len(frame := pipe.read(size)) == size:
+                with self.lock:
+                    self.latest = frame
+
+    def take(self):
+        with self.lock:
+            frame, self.latest = self.latest, None
+        return frame
+
+
+def video_outputs(filters, preview):
+    if preview is None:
+        mapping = ["-vf", filters]
+    else:
+        width, height = PREVIEW_SIZE
+        # Both outputs share capture, timestamps, padding and any watermark.
+        graph = (f"[0:v:0]{filters},split[main][view];[view]fps=5,"
+                 f"scale={width}:{height}:force_original_aspect_ratio=decrease:flags=fast_bilinear,"
+                 f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1[thumb]")
+        mapping = ["-filter_complex", graph, "-map", "[main]"]
+    args = ["-an", *mapping, "-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency",
+            "-pix_fmt", "yuv420p", "video.mkv"]
+    if preview is not None:
+        args += ["-map", "[thumb]", "-c:v", "rawvideo", "-threads:v", "1", "-pix_fmt", "rgb24",
+                 "-f", "rawvideo", "pipe:1"]
+    return args
+
+
 class Video:
-    def __init__(self, args, folder):
+    def __init__(self, args, folder, preview):
         self.folder = folder
         self.frames = 0
         self.origin = None
         self.started = time.monotonic()
-        with (folder / "video.log").open("wb") as log:
-            self.process = subprocess.Popen(args, cwd=folder, creationflags=HIDDEN,
-                                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
+        self.process = subprocess.Popen(args, cwd=folder, creationflags=HIDDEN,
+                                        stdin=subprocess.PIPE, stderr=subprocess.PIPE,
+                                        stdout=subprocess.PIPE if preview else subprocess.DEVNULL)
         self.reader = threading.Thread(target=self.read_progress, daemon=True)
         self.reader.start()
+        self.preview_reader = None
+        if preview is not None:
+            self.preview_reader = threading.Thread(target=preview.read_frames,
+                                                   args=(self.process.stdout,), daemon=True)
+            self.preview_reader.start()
 
     def read_progress(self):
-        with self.process.stdout as progress:
+        # FFmpeg reports the first output's frame count. Keep diagnostics
+        # separate from progress lines without filling the disk on long takes.
+        with self.process.stderr as progress, (self.folder / "video.log").open("wb") as log:
             for line in progress:
                 if line.startswith(b"frame="):
-                    self.frames = int(line.split(b"=")[1])
-                    if self.frames and self.origin is None:
-                        self.origin = max(self.started, time.monotonic() - self.frames / FPS)
+                    count = line.partition(b"=")[2].strip()
+                    if count.isdigit():
+                        self.frames = int(count)
+                        if self.frames and self.origin is None:
+                            self.origin = max(self.started, time.monotonic() - self.frames / FPS)
+                elif not re.match(rb"^\w+=", line) and log.tell() < 65536:
+                    log.write(line)
+                    log.flush()
 
     def check(self):
         if self.process.poll() is not None:
@@ -224,6 +274,8 @@ class Video:
         finally:
             self.process.stdin.close()
             self.reader.join(timeout=2)
+            if self.preview_reader is not None:
+                self.preview_reader.join(timeout=2)
 
 
 def estimated_rate(samples, elapsed):
@@ -275,7 +327,7 @@ def mux(ffmpeg, folder, destination, video, audio_start, samples, elapsed):
 
 
 def record(data, ffmpeg, output, source, camera, targets, text, font, stop, notify,
-           *, api=None, inputs=video_input, meter=None):
+           *, api=None, inputs=video_input, meter=None, preview=None):
     """Caller must explicitly approve capture. No devices opened by importing this module."""
     output = Path(output).absolute()
     if source == "audio" and not targets:
@@ -299,10 +351,9 @@ def record(data, ffmpeg, output, source, camera, targets, text, font, stop, noti
                 raise ValueError("临时目录或输出目录空间不足。")
             if source != "audio":
                 video_args = [ffmpeg, "-hide_banner", "-v", "error", "-stdin", "-n",
-                              "-progress", "pipe:1", "-stats_period", "0.1",
+                              "-progress", "pipe:2", "-stats_period", "0.1",
                               *inputs(platform.system(), source, camera, os.environ),
-                              "-an", "-vf", video_filters(folder, text, font), "-c:v", "libx264",
-                              "-preset", "veryfast", "-tune", "zerolatency", "-pix_fmt", "yuv420p", "video.mkv"]
+                              *video_outputs(video_filters(folder, text, font), preview)]
             if stop.is_set():
                 raise ValueError("已取消录制。")
             with ExitStack() as stack:
@@ -313,7 +364,7 @@ def record(data, ffmpeg, output, source, camera, targets, text, font, stop, noti
                     except Exception:
                         raise ValueError("无法打开声音输入，请检查设备、共享模式或系统权限。") from None
                 if source != "audio":
-                    video = Video(video_args, folder)
+                    video = Video(video_args, folder, preview)
                     stack.callback(video.close)
                 ready = False
 

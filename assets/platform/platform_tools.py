@@ -4,6 +4,7 @@ All child processes receive an argument list, never a shell command.
 """
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -16,49 +17,73 @@ def executable(name):
     return found
 
 
-def set_windows_volume(api, kind, action):
-    # pycaw returns a wrapped speaker and a raw microphone IMMDevice.
-    endpoint = (api.GetSpeakers() if kind == "playback"
-                else api.CreateDevice(api.GetMicrophone()))
-    if endpoint is None:
-        raise ValueError("找不到默认音频设备。")
-    endpoint.EndpointVolume.SetMasterVolumeLevelScalar(0.0 if action == 2 else 1.0, None)
+def windows_audio():
+    # Keep comtypes generated bindings in the portable cache.
+    import comtypes
+    import types
+    from pathlib import Path
+    if "comtypes.gen" not in sys.modules:
+        cache = Path(os.environ["XDG_CACHE_HOME"]) / "comtypes"
+        cache.mkdir(parents=True, exist_ok=True)
+        gen = types.ModuleType("comtypes.gen")
+        gen.__path__ = [str(cache)]
+        sys.modules[gen.__name__] = comtypes.gen = gen
+    from pycaw.utils import AudioUtilities
+    return AudioUtilities
+
+
+def endpoint_volume(kind, percent=None):
+    """Read the default endpoint, or apply an explicitly confirmed integer level."""
+    if kind not in ("recording", "playback"):
+        raise ValueError("无效的音频设备。")
+    if percent is not None and (type(percent) is not int or not 0 <= percent <= 100):
+        raise ValueError("音量必须是 0 到 100 之间的整数。")
+    system = platform.system()
+    playback = kind == "playback"
+    if system == "Windows":
+        api = windows_audio()
+        # pycaw returns a wrapped speaker and a raw microphone IMMDevice.
+        endpoint = api.GetSpeakers() if playback else api.CreateDevice(api.GetMicrophone())
+        if endpoint is None:
+            raise ValueError("找不到默认音频设备。")
+        if percent is None:
+            return round(endpoint.EndpointVolume.GetMasterVolumeLevelScalar() * 100)
+        endpoint.EndpointVolume.SetMasterVolumeLevelScalar(percent / 100, None)
+    elif system == "Darwin":
+        channel = "output" if playback else "input"
+        if percent is None:
+            return int(subprocess.check_output(["osascript", "-e",
+                       f"{channel} volume of (get volume settings)"], timeout=3))
+        subprocess.run(["osascript", "-e", f"set volume {channel} volume {percent}"], check=True, timeout=3)
+    elif system == "Linux":
+        channel = "sink" if playback else "source"
+        default = "@DEFAULT_SINK@" if playback else "@DEFAULT_SOURCE@"
+        pactl = executable("pactl")
+        if percent is None:
+            raw = subprocess.check_output([pactl, f"get-{channel}-volume", default], timeout=3)
+            levels = re.findall(rb"(\d+)%", raw)
+            if not levels:
+                raise ValueError("无法读取音量。")
+            return max(map(int, levels))
+        subprocess.run([pactl, f"set-{channel}-volume", default, f"{percent}%"], check=True, timeout=3)
+    else:
+        raise ValueError("此平台尚无系统音量适配。")
 
 
 def volume(kind, action, resources=None):
-    system = platform.system()
+    # Preserve legacy launcher actions for callers outside the studio.
     action = int(float(action))
-    if action not in (1, 2, 3) or kind not in ("recording", "playback"):
+    if kind not in ("recording", "playback") or action not in (1, 2, 3):
         raise ValueError("无效的音量操作。")
+    if action != 1:
+        return endpoint_volume(kind, 0 if action == 2 else 100)
+    system = platform.system()
     if system == "Windows":
-        if action == 1:
-            os.startfile("ms-settings:sound")
-        else:
-            # Redirect comtypes generated bindings away from the application and AppData.
-            import comtypes
-            import types
-            from pathlib import Path
-            if "comtypes.gen" not in sys.modules:
-                cache = Path(os.environ["XDG_CACHE_HOME"]) / "comtypes"
-                cache.mkdir(parents=True, exist_ok=True)
-                gen = types.ModuleType("comtypes.gen")
-                gen.__path__ = [str(cache)]
-                sys.modules[gen.__name__] = comtypes.gen = gen
-            from pycaw.utils import AudioUtilities
-            set_windows_volume(AudioUtilities, kind, action)
+        os.startfile("ms-settings:sound")
     elif system == "Darwin":
-        if action == 1:
-            subprocess.run(["open", "x-apple.systempreferences:com.apple.Sound-Settings.extension"], check=True)
-        else:
-            channel = "output" if kind == "playback" else "input"
-            subprocess.run(["osascript", "-e", f"set volume {channel} volume {0 if action == 2 else 100}"], check=True)
+        subprocess.run(["open", "x-apple.systempreferences:com.apple.Sound-Settings.extension"], check=True)
     elif system == "Linux":
-        if action == 1:
-            subprocess.Popen([executable("pavucontrol")])
-        else:
-            channel = "sink" if kind == "playback" else "source"
-            default = "@DEFAULT_SINK@" if kind == "playback" else "@DEFAULT_SOURCE@"
-            subprocess.run([executable("pactl"), f"set-{channel}-volume", default, "0%" if action == 2 else "100%"], check=True)
+        subprocess.Popen([executable("pavucontrol")])
     else:
         raise ValueError("此平台尚无系统音量适配。")
 

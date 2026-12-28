@@ -39,5 +39,6 @@ libsys.a: $(OBJECTS)
 	$(RANLIB) libsys.a
 
 praat_translate.o: praat_bei_terms.inc
+praat_script.o: praat_bundled_trust.hpp praat_bundled_hashes.inc
 
 $(OBJECTS): *.h ../kar/*.h ../melder/*.h ../dwsys/*.h

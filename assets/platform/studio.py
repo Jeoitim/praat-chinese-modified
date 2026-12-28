@@ -220,9 +220,17 @@ class Capture(Page):
         label(head, "输入设备", 16, bold=True).pack(side="left")
         self.refresh_button = button(head, "刷新设备", self.refresh, width=96)
         self.refresh_button.pack(side="right")
+        sources = ct.CTkFrame(self, fg_color="transparent")
+        sources.pack(fill="x")
+        self.preview = self.preview_image = None
+        self.monitor = ct.CTkLabel(sources, width=192, height=108, fg_color=SOFT, corner_radius=10,
+                                    text="画面预览\n开始录制后显示", text_color=DIM, font=font(13))
+        self.monitor.pack(side="right", padx=(16, 0))
+        inputs = ct.CTkFrame(sources, fg_color="transparent")
+        inputs.pack(side="left", fill="x", expand=True)
         self.boxes = []
         for title in ("画面", "麦克风", "系统声音"):
-            line = row(self)
+            line = row(inputs)
             label(line, title, width=100).pack(side="left")
             box = choice(line, [OFF])
             box.pack(fill="x", expand=True)
@@ -272,6 +280,10 @@ class Capture(Page):
 
     def mode_changed(self, mode):
         camera = mode == "摄像头" or (mode == "屏幕" and sys.platform == "darwin")
+        if mode == "仅声音":
+            self.monitor.pack_forget()
+        elif not self.monitor.winfo_manager():
+            self.monitor.pack(side="right", padx=(16, 0))
         box = self.boxes[0]
         values = ["请选择设备", *self.devices[0]] if camera else [OFF if mode == "仅声音" else "整个桌面"]
         box.configure(values=values, state="normal" if camera else "disabled")
@@ -365,6 +377,7 @@ class Capture(Page):
         text = self.mark.get()
         self.open_file.grid_remove()
         self.meter = recorder.PeakMeter() if targets else None
+        self.preview = recorder.Preview() if mode != "audio" else None
         self.level.update_level(idle="等待输入" if targets else "未启用")
         self.stop = threading.Event()
         self.clock.configure(text="00:00:00")
@@ -378,7 +391,8 @@ class Capture(Page):
             self.app.events.put((self.transition, (state,)))
 
         self.app.run(lambda: recorder.record(self.app.data, self.app.ffmpeg, path, mode, camera, targets,
-                                            text, self.font_file, self.stop, notify, meter=self.meter),
+                                            text, self.font_file, self.stop, notify, meter=self.meter,
+                                            preview=self.preview),
                      lambda _: self.reset(path), lambda error: self.reset(None, error))
 
     def transition(self, state):
@@ -396,7 +410,16 @@ class Capture(Page):
                 self.clock.configure(text=current)
             if self.meter:
                 self.level.update_level(self.meter.read_db())
-            self.tick_id = self.after(60 if self.meter else 250, self.tick)
+            if self.preview is not None:
+                frame = self.preview.take()
+                if frame:
+                    image = Image.frombytes("RGB", recorder.PREVIEW_SIZE, frame)
+                    if self.preview_image is None:
+                        self.preview_image = ct.CTkImage(light_image=image, size=recorder.PREVIEW_SIZE)
+                        self.monitor.configure(text="", image=self.preview_image)
+                    else:
+                        self.preview_image.configure(light_image=image)
+            self.tick_id = self.after(60 if self.meter else 100, self.tick)
 
     def stop_timer(self):
         self.start = None
@@ -404,6 +427,9 @@ class Capture(Page):
             self.after_cancel(self.tick_id)
             self.tick_id = None
         self.level.update_level()
+        if self.preview_image is not None:
+            self.monitor.configure(image=None, text="画面预览\n开始录制后显示")
+            self.preview_image = None
 
     def finish(self):
         self.stop.set()
@@ -413,7 +439,7 @@ class Capture(Page):
 
     def reset(self, path, error=None):
         self.stop_timer()
-        self.stop = self.meter = None
+        self.stop = self.meter = self.preview = None
         if path:
             self.app.last_recording = path
         if self.app.last_recording:
@@ -430,20 +456,63 @@ class Capture(Page):
             self.error(error)
 
 
-class Volume(Page):
-    def __init__(self, app):
-        super().__init__(app, "系统音量", "仅在确认后更改系统默认设备的音量。录制不会改变音量。")
-        for name, kind in (("播放音量", "playback"), ("录音音量", "recording")):
-            label(self, name, 17, bold=True).pack(fill="x", pady=(24, 6))
-            controls = row(self)
-            for i, text in enumerate(("打开系统设置", "设为 0%", "设为 100%"), 1):
-                button(controls, text, lambda a=i, k=kind: self.change(k, a)).pack(side="left", padx=(0, 10))
+class VolumeControl(ct.CTkFrame):
+    def __init__(self, parent, name, kind):
+        super().__init__(parent, fg_color=SOFT, corner_radius=15)
+        self.page, self.kind = parent, kind
+        self.grid_columnconfigure(0, weight=1)
+        label(self, name, 16, bold=True).grid(row=0, column=0, sticky="w", padx=20, pady=(16, 0))
+        self.value = label(self, "—", 18, color=BLUE, bold=True)
+        self.value.grid(row=0, column=1, sticky="e", padx=20, pady=(16, 0))
+        self.slider = ct.CTkSlider(self, from_=0, to=100, number_of_steps=100, command=self.change,
+                                   fg_color="#D9E1EB", progress_color=BLUE, button_color=BLUE)
+        self.slider.grid(row=1, column=0, padx=(16, 8), sticky="ew", pady=12)
+        self.confirm = button(self, "确认调整", self.apply, True, width=100, state="disabled")
+        self.confirm.grid(row=1, column=1, padx=(12, 20))
+        self.note = label(self, "", 13, color=DIM)
+        self.note.grid(row=2, column=0, columnspan=2, sticky="w", padx=20, pady=(0, 12))
+        try:
+            self.current = platform_tools.endpoint_volume(kind)
+        except Exception:
+            self.current = None
+            self.note.configure(text="无法读取当前音量，拖动滑条选择目标值。")
+        else:
+            self.slider.set(min(100, self.current))
+            self.value.configure(text=f"{self.current}%")
+            self.note.configure(text="拖动滑条后点击确认调整。")
 
-    def change(self, kind, action):
-        if action != 1 and not messagebox.askyesno("确认更改系统音量", "确定将默认设备音量设为"
-                                                   + (" 0%？" if action == 2 else " 100%？"), parent=self.app):
+    def change(self, value):
+        target = round(value)
+        self.value.configure(text=f"{target}%")
+        self.confirm.configure(state="normal" if target != self.current else "disabled")
+        self.note.configure(text="尚未应用" if self.current is None else f"当前音量 {self.current}%")
+
+    def apply(self):
+        target = round(self.slider.get())
+        if target == self.current:
             return
         try:
-            platform_tools.volume(kind, action)
+            platform_tools.endpoint_volume(self.kind, target)
         except Exception:
-            self.error("无法操作系统音量，请检查默认设备与系统音频组件。")
+            self.page.error("无法设置音量，请检查默认设备与系统音频组件。")
+            return
+        self.current = target
+        self.note.configure(text=f"已设置为 {target}%")
+        self.confirm.configure(state="disabled")
+
+
+class Volume(Page):
+    def __init__(self, app):
+        super().__init__(app, "系统音量", "分别调整系统默认设备的音量。拖动滑条不会改变音量。")
+        self.controls = {}
+        for name, kind in (("播放音量", "playback"), ("录音音量", "recording")):
+            control = VolumeControl(self, name, kind)
+            control.pack(fill="x", pady=(16, 0))
+            self.controls[kind] = control
+        button(self, "打开系统设置", self.settings).pack(anchor="w", pady=20)
+
+    def settings(self):
+        try:
+            platform_tools.volume("playback", 1)
+        except Exception:
+            self.error("无法打开系统声音设置。")

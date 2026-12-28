@@ -153,8 +153,14 @@ class RecorderTests(unittest.TestCase):
                             api.blocks = api.count + 75
                     text = "汉字 : % ' &" if rec.system_font() and video else ""
                     meter = rec.PeakMeter()
+                    preview = rec.Preview() if video else None
                     rec.record(data, FF, out, mode, None, list(map(target, sources)), text,
-                               None, stop, notify, api=api, inputs=synthetic, meter=meter)
+                               None, stop, notify, api=api, inputs=synthetic, meter=meter, preview=preview)
+                    if preview is not None:
+                        image = preview.take()
+                        self.assertEqual(len(image), math.prod(rec.PREVIEW_SIZE) * 3)
+                        self.assertGreater(len(set(image)), 10)
+                        self.assertIsNone(preview.take())
                     self.assertAlmostEqual(meter.read_db(), -14.75, places=2)
                     self.assertTrue(api.closed)
                     self.assertEqual(states, ["recording", "saving"])

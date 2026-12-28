@@ -20,6 +20,7 @@
 #include "praat_script.h"
 #include "UiPause.h"
 #include "DemoEditor.h"
+#include "praat_bundled_trust.hpp"
 
 static integer praat_findObjectFromString (Interpreter interpreter, conststring32 string) {
 	try {
@@ -889,7 +890,7 @@ void praat_executeScriptFromText_withFullTrust (conststring32 text) {
 
 static void secondPassThroughScript (UiForm sendingForm, integer /* narg */, Stackel /* args */,
 	conststring32 /* sendingString_dummy */, Interpreter /* interpreter_dummy */,
-	conststring32 /* invokingButtonTitle */, bool /* modified */, void * /* closure */, Editor optionalInterpreterOwningEditor)
+	conststring32 /* invokingButtonTitle */, bool /* modified */, void *closure, Editor optionalInterpreterOwningEditor)
 {
 	static autoInterpreterStack interpreterStack;
 	interpreterStack = InterpreterStack_create (optionalInterpreterOwningEditor);   // each time anew
@@ -905,6 +906,8 @@ static void secondPassThroughScript (UiForm sendingForm, integer /* narg */, Sta
 		optionalInterpreterOwningEditor,
 		& file
 	);
+	// The file may have changed while the parameter dialog was open.
+	interpreter -> isTrusted = closure == & bundledMenu::menuInvocation && bundledMenu::verified (& file, text.get());
 	Interpreter_readParameters (interpreter.get(), text.get());
 	Interpreter_getArgumentsFromDialog (interpreter.get(), sendingForm);
 	autoPraatBackground background;
@@ -913,7 +916,7 @@ static void secondPassThroughScript (UiForm sendingForm, integer /* narg */, Sta
 	interpreterStack -> runDown (interpreter.move(), text.move(), false);
 }
 
-static void firstPassThroughScript (MelderFile file, Editor optionalInterpreterOwningEditor, EditorCommand optionalCommand, bool fullTrust) {
+static void firstPassThroughScript (MelderFile file, Editor optionalInterpreterOwningEditor, EditorCommand optionalCommand, bool fullTrust, bool fromMenu = false) {
 	static autoInterpreterStack interpreterStack;
 	//UiPause_cleanUp ();   // TODO: needed?
 	try {
@@ -946,11 +949,14 @@ static void firstPassThroughScript (MelderFile file, Editor optionalInterpreterO
 		);
 		Interpreter_rememberScript (interpreter.get(), file, fullTrust);   // this is early, but possible here because the name of the script cannot change (and NEEDED for "passing" to second pass)
 
+		// Do not set Script::trusted: that would trust future edits in this session.
+		interpreter -> isTrusted = fromMenu && bundledMenu::verified (file, text.get());
 		const integer numberOfParameters = Interpreter_readParameters (interpreter.get(), text.get());
 		if (numberOfParameters > 0) {
 			const GuiWindow parentShell = ( optionalInterpreterOwningEditor ? optionalInterpreterOwningEditor -> windowForm : theCurrentPraatApplication -> topShell );
 			autoUiForm form = Interpreter_createForm (interpreter.get(), parentShell, optionalInterpreterOwningEditor,
-					MelderFile_peekPath (file), secondPassThroughScript, nullptr, false);
+					MelderFile_peekPath (file), secondPassThroughScript,
+					interpreter -> isTrusted ? & bundledMenu::menuInvocation : nullptr, false);
 			UiForm_do (form.get(), false);
 			if (optionalCommand) {
 				optionalCommand -> d_uiform = form.move();
@@ -977,7 +983,7 @@ void DO_RunTheScriptFromAnyAddedMenuCommand (UiForm /* sendingForm_dummy */, int
 {
 	structMelderFile file { };
 	Melder_relativePathToFile (scriptPath, & file);
-	firstPassThroughScript (& file, optionalInterpreterOwningEditor, nullptr, false);
+	firstPassThroughScript (& file, optionalInterpreterOwningEditor, nullptr, false, true);
 }
 
 void praat_runScriptWithForm (conststring32 fileName, bool fullTrust) {
@@ -992,7 +998,7 @@ void praat_executeScriptFromEditorCommand (Editor interpreterOwningEditor, Edito
 	Melder_assert (command -> d_editor == interpreterOwningEditor);
 	structMelderFile file { };
 	Melder_relativePathToFile (scriptPath, & file);
-	firstPassThroughScript (& file, interpreterOwningEditor, command, false);
+	firstPassThroughScript (& file, interpreterOwningEditor, command, false, true);
 }
 
 /* End of file praat_script.cpp */

@@ -43,6 +43,8 @@ jobs:
           make PRAAT_OS=windows PRAAT_ARCH=x64v1 EXECUTABLE_FILE=build/PraatChineseModified.exe -j4
           python tools/package_platform.py windows build/PraatChineseModified.exe dist/PraatChineseModified
           python tests/chinese/test_portability.py
+          python tests/chinese/test_studio_bat.py dist/PraatChineseModified
+          python tests/chinese/run_menu_trust.py dist/PraatChineseModified/PraatChineseModified.exe
           export PRAAT_TEST_FFMPEG="$(cygpath -am dist/PraatChineseModified/runtime/x64/packages/share/ffpyplayer/ffmpeg/bin/ffmpeg.exe)"
           python tests/chinese/test_media_jobs.py
           python tests/chinese/test_recorder.py

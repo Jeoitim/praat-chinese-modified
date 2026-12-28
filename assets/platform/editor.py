@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 import threading
 import time
+import wave
 
 import customtkinter as ct
 from PIL import Image, ImageTk
@@ -59,6 +60,33 @@ class Timeline(tk.Canvas):
         self.change(self.handle, final)
 
 
+def playback_options(path, info, position):
+    options = {"paused": True, "out_fmt": "rgb24"}
+    lib = {}
+    if info.video:
+        options.update(x=900, y=-1, framedrop=True)
+    if path.suffix.lower() == ".wav":
+        # Classic PCM WAV headers specify the channel count but no speaker mask.
+        # ffpyplayer 4.5.4 otherwise fails with "Channel layout change is not supported".
+        try:
+            with wave.open(str(path), "rb") as wav:
+                layout = {1: "mono", 2: "stereo"}.get(wav.getnchannels())
+                if layout:
+                    lib["channel_layout"] = layout
+        except (OSError, EOFError, wave.Error):
+            pass  # Let FFmpeg handle other WAV codecs.
+    if position > 0:
+        # Seek the demuxer first, then drop keyframe preroll in both decoded
+        # streams before they reach SDL or Tk. Keep the original PTS for the UI.
+        options["ss"] = position
+        start = f"{position + info.origin:.6f}"
+        if info.video:
+            options["vf"] = [f"trim=start={start}"]
+        if info.tracks:
+            options["af"] = f"atrim=start={start}"
+    return options, lib
+
+
 class Editor(Page):
     def __init__(self, app):
         super().__init__(app, "播放与剪辑", "拖动进度线定位，拖动蓝色手柄选择片段。时间单位为秒。")
@@ -67,7 +95,7 @@ class Editor(Page):
         self.seek_id = 0
         self.limit = None
         self.opening = None
-        self.pending_seek = None
+        self.reposition = False
         controls = row(self)
         button(controls, "打开文件", self.open, width=105).pack(side="left", padx=(0, 10))
         self.name = label(controls, "尚未打开媒体", color=DIM)
@@ -181,7 +209,7 @@ class Editor(Page):
         request, path = self.seek_id, self.path
         # While paused or loading, scrubbing only updates the preview. The
         # decoder gets the last requested position when playback resumes.
-        self.pending_seek = pos
+        self.reposition = True
         if self.info.video and not self.playing:
             at = min(pos, max(0, self.info.seconds - 0.05))
 
@@ -212,31 +240,29 @@ class Editor(Page):
     def begin(self, position, limit):
         try:
             from ffpyplayer.player import MediaPlayer
-            if self.player is None:
-                opts = {"paused": True, "out_fmt": "rgb24"}
-                if self.info.video:
-                    opts.update(x=900, y=-1)
-                self.player = MediaPlayer(str(self.path), ff_opts=opts)
+            if self.player is None or self.reposition or limit is not None or self.timeline.cursor != position:
+                self.leave()
+                opts, lib = playback_options(self.path, self.info, position)
+                failed = self.failed = threading.Event()
+
+                def callback(selector, value):
+                    # No Tk calls on decoder threads. Events from a closed
+                    # player must not interrupt playback after a new seek.
+                    if selector in ("audio:error", "video:error", "read:error"):
+                        failed.set()
+
+                self.player = MediaPlayer(str(self.path), ff_opts=opts, lib_opts=lib, callback=callback)
                 self.opening = time.monotonic()
-                self.pending_seek = position if position else None
-            elif limit is not None or self.timeline.cursor != position:
-                self.pending_seek = position
             self.position(position)
             self.seek_id += 1
             self.limit = limit
             self.playing = True
             self.play.configure(text="暂停")
             if self.opening is None:
-                self.resume()
+                self.player.set_pause(False)
         except Exception:
             self.leave()
             self.error("无法播放，请检查媒体格式和音频输出。")
-
-    def resume(self):
-        if self.pending_seek is not None:
-            self.player.seek(self.pending_seek, relative=False, accurate=True)
-            self.pending_seek = None
-        self.player.set_pause(False)
 
     def ready(self):
         # ffpyplayer 4.5.4 opens the demuxer asynchronously. Both seek() and
@@ -247,16 +273,19 @@ class Editor(Page):
                     raise TimeoutError("等待媒体加载超时")
                 return False
             self.opening = None
-            self.resume()
+            self.player.set_pause(False)
         return True
 
     def update_frame(self):
         wait = 35
         if self.playing:
             try:
+                if self.failed.is_set():
+                    raise RuntimeError("解码失败")
                 if not self.ready():
                     self.after(15, self.update_frame)
                     return
+                started = time.monotonic()
                 frame, delay = self.player.get_frame()
                 if delay == "eof":
                     self.leave()
@@ -269,15 +298,20 @@ class Editor(Page):
                     else:
                         pts = None if self.info.video else self.player.get_pts()
                     if pts is not None:
+                        # The audio clock reports zero until SDL gets its first buffer.
+                        pts = max(self.timeline.cursor, pts - self.info.origin)
                         self.position(pts)
                         if self.limit is not None and pts >= self.limit:
                             self.pause()
                             self.position(self.limit)
-                    if isinstance(delay, float):
-                        wait = max(5, min(50, int(delay * 1000)))
+                    if frame and isinstance(delay, float):
+                        # Rendering time is already part of the frame interval.
+                        wait = max(1, min(100, round(1000 * (delay - (time.monotonic() - started)))))
+                    elif self.info.video:
+                        wait = 8
             except Exception:
                 self.leave()
-                self.error("播放中断，请检查媒体格式。")
+                self.error("播放中断，请检查媒体格式和音频输出设备。")
         self.after(wait, self.update_frame)
 
     def pause(self):
@@ -290,7 +324,8 @@ class Editor(Page):
         self.seek_id += 1
         self.playing = False
         self.play.configure(text="播放")
-        self.opening = self.pending_seek = None
+        self.opening = None
+        self.reposition = False
         if self.player:
             old, self.player = self.player, None
             old.close_player()

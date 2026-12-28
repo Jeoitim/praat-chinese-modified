@@ -74,6 +74,7 @@ def main():
         shutil.copy2(args.executable, args.destination/name)
         if args.platform == "windows":
             shutil.copy2(ROOT / "assets/tools/libwinpthread-1.dll", args.destination)
+            shutil.copy2(ROOT / "tools/影音工作台.bat", args.destination)
             media = args.destination / "runtime/x64/packages/share/ffpyplayer/ffmpeg/bin"
             for tool in ("ffmpeg.exe", "ffplay.exe"):
                 if not (media / tool).is_file():

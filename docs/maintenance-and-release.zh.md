@@ -41,6 +41,7 @@ git pull --ff-only origin jeoitim-modified
 
 ```text
 PraatChineseModified.exe
+影音工作台.bat
 assets/
   legacy/
   data/

@@ -18,6 +18,7 @@ class Info:
     seconds: float
     video: bool
     tracks: int
+    origin: float = 0.0
 
 
 def inspect(ffmpeg, path):
@@ -37,7 +38,8 @@ def inspect(ffmpeg, path):
     seconds = int(duration[1]) * 3600 + int(duration[2]) * 60 + float(duration[3])
     if seconds <= 0:
         raise ValueError("文件时长为零。")
-    return Info(seconds, video, tracks)
+    start = re.search(r"Duration:[^\n]*?start:\s*(-?[\d.]+)", log)
+    return Info(seconds, video, tracks, float(start[1]) if start else 0.0)
 
 
 def preview(ffmpeg, source, position):
