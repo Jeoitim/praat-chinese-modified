@@ -2,3 +2,4 @@
 .gitattributes export-ignore
 * -text
 tools/*.bat whitespace=cr-at-eol
+assets/tools/*.exe export-ignore

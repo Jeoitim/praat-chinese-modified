@@ -1,8 +1,5 @@
 name: Build shared FFmpeg
 on:
-  push:
-    branches: [codex/jeoitim-3-media]
-    paths: ['tools/build_media*', 'tools/runtime/media-sources.txt', '.github/workflows/build-media.yml']
   workflow_call:
     inputs:
       ref:
@@ -15,33 +12,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {os: ubuntu-24.04, target: linux, arch: x64}
-          - {os: ubuntu-24.04, target: windows, arch: x64}
-          - {os: macos-15, target: macos, arch: arm64}
-          - {os: macos-15, target: macos, arch: x64}
-    runs-on: ${{ matrix.os }}
+        target: [linux, windows]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.sha }}
-      - if: runner.os == 'Linux'
+      - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y nasm pkg-config libxcb1-dev libxcb-shm0-dev libxcb-shape0-dev libxcb-xfixes0-dev
-      - if: runner.os == 'macOS'
-        run: |
-          command -v pkg-config || brew install pkgconf
-          command -v nasm || brew install nasm
       - name: Compile and stage media
         run: |
-          python3 tools/build_media_cli.py ${{ matrix.target }} ${{ matrix.arch }} > build-media.log 2>&1 || {
+          python3 tools/build_media_cli.py ${{ matrix.target }} x64 > build-media.log 2>&1 || {
             tail -100 build-media.log
             exit 1
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: media-${{ matrix.target }}-${{ matrix.arch }}
+          name: media-${{ matrix.target }}-x64
           path: build/media/${{ matrix.target }}
           retention-days: 5
           if-no-files-found: error

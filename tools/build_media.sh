@@ -61,4 +61,3 @@ cd ffmpeg-6.1.7
 ./configure --prefix="$base/output" --disable-doc --disable-debug --disable-autodetect --disable-network --disable-static --enable-shared --enable-gpl --enable-libx264 --enable-libfreetype --enable-libharfbuzz --enable-libmp3lame --enable-zlib --extra-cflags="-I$prefix/include ${cflags[*]}" --extra-ldflags="-L$prefix/lib ${ldflags[*]}" "${ff[@]}"
 make -j"$jobs"
 make install
-
