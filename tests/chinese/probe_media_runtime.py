@@ -3,6 +3,7 @@ import ctypes
 import json
 from pathlib import Path
 import sys
+import os
 
 
 def probe():
@@ -40,10 +41,19 @@ def probe():
         "encoders": lookup(codec.avcodec_find_encoder_by_name,
                            ["libx264", "aac", "pcm_s16le", "libmp3lame", "png"]),
         "filters": lookup(load("avfilter").avfilter_get_by_name,
-                          ["scale", "fps", "pad", "drawtext", "trim", "atrim", "adelay", "apad",
+                          ["showinfo", "settb", "scale", "fps", "pad", "drawtext", "trim", "atrim", "adelay", "apad",
                            "asetrate", "aresample", "asetpts", "setpts"]),
     }
 
 
 if __name__ == "__main__":
-    print(json.dumps(probe(), ensure_ascii=False, indent=2))
+    os.environ.update(SDL_AUDIODRIVER="dummy", SDL_VIDEODRIVER="dummy")
+    packages = Path(sys.prefix).parent / "packages"
+    sys.path.insert(0, str(packages))
+    dirs = [os.add_dll_directory(str(p)) for p in (packages / "share/ffpyplayer").glob("*/bin")] if os.name == "nt" else []
+    from ffpyplayer.player import MediaPlayer
+    result = probe()
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    if not result["license"].startswith("GPL") or not result["cli"] or not all(
+            all(result[category].values()) for category in ("filters", "encoders", "inputs")):
+        raise SystemExit("Unexpected FFmpeg license or missing media features")

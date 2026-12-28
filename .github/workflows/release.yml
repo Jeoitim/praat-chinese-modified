@@ -72,6 +72,7 @@ jobs:
             exit 1
           fi
           git archive --format=zip --prefix=PraatChineseModified-source/ --output="dist/releases/PraatChineseModified-source.zip" "$RELEASE_TAG"
+          python3 tools/build_media_cli.py sources dist/releases/PraatChineseModified-media-sources.zip
           (cd dist/releases && sha256sum *.zip *.tar.gz > SHA256SUMS.txt)
           args=(release create "$RELEASE_TAG" dist/releases/* --verify-tag --draft --title "Praat 修改版 $RELEASE_TAG")
           notes="docs/release-notes-${RELEASE_TAG}.md"

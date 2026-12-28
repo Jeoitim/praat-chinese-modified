@@ -49,9 +49,8 @@ class PortabilityTests(unittest.TestCase):
                 cli.libraries(runtime, True)
             invalid = runtime / "wrong.tar.xz"
             invalid.write_bytes(b"not a release archive")
-            with patch.dict(cli.os.environ, PRAAT_FFMPEG_ARCHIVE=str(invalid)):
-                with self.assertRaises(ValueError):
-                    cli.source_archive(runtime)
+            with self.assertRaises(ValueError):
+                cli.fetch(runtime, cli.SOURCES[0][0], invalid.name)
 
     def test_reviewed_bundled_scripts_are_current(self):
         trusted = module("build_bundled_trust", ROOT / "tools/build_bundled_trust.py")

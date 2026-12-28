@@ -64,7 +64,7 @@ def main():
         for binary in (resources / "runtime").rglob("*"):
             if binary.is_symlink() or not binary.is_file():
                 continue
-            program = binary.parent.name == "bin" and (binary.name.startswith("python3") or binary.name == "ffmpeg")
+            program = binary.parent.name == "bin" and (binary.name.startswith("python3") or binary.name in ("ffmpeg", "ffprobe"))
             if binary.suffix in (".so", ".dylib") or program:
                 if subprocess.check_output(["file", "-b", binary]).startswith(b"Mach-O"):
                     subprocess.run(["codesign", "--force", "--sign", "-", binary], check=True)
@@ -74,6 +74,7 @@ def main():
     else:
         copy_resources(args.destination)
         bundle(args.platform, args.destination)
+        build_frontends(args.platform, args.destination / "runtime")
         name = "PraatChineseModified.exe" if args.platform == "windows" else "PraatChineseModified"
         shutil.copy2(args.executable, args.destination/name)
         if args.platform == "windows":
@@ -86,7 +87,6 @@ def main():
             subprocess.run([str(media / "ffmpeg.exe"), "-version"], check=True, stdout=subprocess.DEVNULL)
         else:
             (args.destination/name).chmod(0o755)
-            build_frontends(args.platform, args.destination / "runtime")
             verify_frontend(args.destination)
     print(f"Complete {args.platform} package: {args.destination}")
 

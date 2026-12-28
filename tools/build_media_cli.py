@@ -1,17 +1,25 @@
-"""Build FFmpeg's command-line frontend only, using ffpyplayer's pinned Unix libraries."""
+"""Build FFmpeg once per ABI and bind both ffpyplayer and the CLI to that build."""
+import argparse
 import hashlib
 import os
 from pathlib import Path
 import platform
 import shutil
 import subprocess
-import tarfile
 import tempfile
-import urllib.request
+import zipfile
 
-URL = "https://ffmpeg.org/releases/ffmpeg-6.0.tar.xz"
-SHA256 = "57be87c22d9b49c112b6d24bc67d42508660e6b718b3db89c44e47e289137082"
-# Exact FFmpeg 6.0 ABI and header versions. Recheck on every ffpyplayer update.
+TOOLS = Path(__file__).resolve().parent
+LOCK = TOOLS / "runtime/media-sources.txt"
+SOURCES = [line.split() for line in LOCK.read_text().splitlines() if line]
+WINDOWS_TOOLS = [
+    ("7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be",
+     "https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/"
+     "llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz"),
+    ("dddafbf0705a8cbe1f97c69680886ce147ed4d38f1d04e03523681298e081b0f",
+     "https://github.com/libsdl-org/SDL/releases/download/release-2.30.12/SDL2-devel-2.30.12-mingw.tar.gz"),
+]
+# Original dependency names embedded in ffpyplayer 4.5.4, retained for ABI-compatible 6.1.
 LIBRARIES = {
     "avdevice": "60.1.100", "avfilter": "9.3.100", "avformat": "60.3.100",
     "avcodec": "60.3.100", "swresample": "4.10.100", "swscale": "7.1.100",
@@ -19,17 +27,65 @@ LIBRARIES = {
 }
 
 
-def source_archive(folder):
-    local = os.environ.get("PRAAT_FFMPEG_ARCHIVE")
-    if local:
-        archive = Path(local).resolve(strict=True)
-    else:
-        archive = folder / "ffmpeg-6.0.tar.xz"
-        with urllib.request.urlopen(URL, timeout=120) as response, archive.open("wb") as stream:
-            shutil.copyfileobj(response, stream)
-    if hashlib.sha256(archive.read_bytes()).hexdigest() != SHA256:
-        raise ValueError("Unexpected FFmpeg source archive checksum")
+def fetch(folder, digest, url):
+    archive = folder / url.rsplit("/", 1)[-1]
+    if not archive.exists():
+        subprocess.run(["curl", "-fLsS", "--retry", "4", "--max-time", "300",
+                        "-o", str(archive), url], check=True)
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != digest:
+        raise ValueError(f"Unexpected source archive checksum: {archive.name}")
     return archive
+
+
+def sources(destination):
+    with tempfile.TemporaryDirectory() as folder, zipfile.ZipFile(destination, "x") as bundle:
+        for entry in SOURCES:
+            path = fetch(Path(folder), *entry)
+            bundle.write(path, path.name)
+        for path in (LOCK, TOOLS / "build_media.sh", Path(__file__)):
+            bundle.write(path, str(path.resolve().relative_to(TOOLS.parent)))
+
+
+def collect(work, target, dest):
+    dest.mkdir(parents=True, exist_ok=True)
+    out = work / "output"
+    if target == "windows":
+        for item in (out / "bin").iterdir():
+            if item.suffix in (".dll", ".exe"):
+                shutil.copy2(item, dest)
+        shutil.copy2(next(work.glob("SDL2-*/x86_64-w64-mingw32/bin/SDL2.dll")), dest)
+    else:
+        for lib, version in LIBRARIES.items():
+            major = version.split(".")[0]
+            name = f"lib{lib}.{major}.dylib" if target == "macos" else f"lib{lib}.so.{major}"
+            shutil.copy2(out / "lib" / name, dest)
+        for name in ("ffmpeg", "ffprobe"):
+            shutil.copy2(out / "bin" / name, dest)
+    licences = dest / "licenses"
+    licences.mkdir(exist_ok=True)
+    for pattern in ("ffmpeg-6.1.7/COPYING.GPLv2", "x264-*/COPYING", "lame-*/COPYING",
+                    "freetype-*/docs/FTL.TXT", "harfbuzz-*/COPYING"):
+        path, = work.glob(pattern)
+        shutil.copy2(path, licences / (pattern.split("-")[0] + ".txt"))
+    if target == "windows":
+        shutil.copy2(work / "zlib-1.3.1/README", licences / "zlib.txt")
+    shutil.copy2(LOCK, licences)
+
+
+def compile_media(target, arch, dest):
+    with tempfile.TemporaryDirectory(prefix="praat-av-") as name:
+        work = Path(name)
+        env = os.environ.copy()
+        entries = SOURCES[:5]
+        if target == "windows":
+            entries += [SOURCES[5], *WINDOWS_TOOLS]
+            env["PATH"] = str(work / "llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64/bin") + ":" + env["PATH"]
+        for entry in entries:
+            archive = fetch(work, *entry)
+            subprocess.run(["tar", "xf", archive.name], cwd=work, check=True)
+            archive.unlink()
+        subprocess.run(["bash", TOOLS / "build_media.sh", target, arch], env=env, cwd=work, check=True)
+        collect(work, target, dest)
 
 
 def libraries(runtime, mac):
@@ -45,78 +101,94 @@ def libraries(runtime, mac):
 
 
 def relocate_macos(binary, libs):
-    # Wheels can have absolute /DLC/... install names even though dependencies
-    # between the dylibs already use @loader_path.
-    names = {lib.name for lib in libs}
+    shared = binary in libs
+    prefix = "@loader_path/" if shared else "@loader_path/../packages/ffpyplayer/.dylibs/"
+    names = {lib.name: lib.name for lib in libs}
+    for name, version in LIBRARIES.items():
+        names[f"lib{name}.{version.split('.')[0]}.dylib"] = f"lib{name}.{version}.dylib"
+    changes = ["-id", prefix + binary.name] if shared else []
     listing = subprocess.check_output(["otool", "-L", binary], text=True)
-    changes = []
-    for line in listing.splitlines()[1:]:
+    for line in listing.splitlines()[2 if shared else 1:]:
         old = line.strip().split(" (compatibility version", 1)[0]
-        name = Path(old).name
-        if name in names:
-            changes.extend(["-change", old, "@loader_path/../packages/ffpyplayer/.dylibs/" + name])
-            names.remove(name)
-    if names:
-        raise RuntimeError(f"Missing FFmpeg load commands: {sorted(names)}")
+        new = names.get(Path(old).name)
+        if new:
+            changes.extend(["-change", old, prefix + new])
+    if not changes:
+        raise ValueError(f"Missing shared FFmpeg dependencies: {binary}")
     subprocess.run(["install_name_tool", *changes, binary], check=True)
 
 
-def compile_cli(runtime, arch, mac, archive, work):
+def install_unix(runtime, media, mac):
     libs = libraries(runtime, mac)
-    output = runtime / "bin/ffmpeg"
-    output.parent.mkdir(exist_ok=True)
-    src = work / arch / "ffmpeg-6.0"
-    with tarfile.open(archive, "r:xz") as tar:
-        # Only extract the verified upstream release, never an arbitrary archive.
-        if hasattr(tarfile, "data_filter"):
-            tar.extractall(src.parent, filter="data")
-        else:  # Older Xcode Python, same pinned archive.
-            tar.extractall(src.parent)
-    options = ["--disable-everything", "--disable-doc", "--disable-x86asm", "--disable-autodetect",
-               "--disable-static", "--enable-shared", "--disable-ffprobe", "--disable-ffplay",
-               "--disable-debug", "--enable-gpl"]
-    # Reflect the license reported by the linked libraries in the CLI too.
-    codec = next(path for path in libs if path.name.startswith("libavcodec"))
-    if b"--enable-nonfree" in codec.read_bytes():
-        print(f"WARNING: {arch} ffpyplayer includes non-redistributable FFmpeg libraries. Local use only.")
-        options.append("--enable-nonfree")
-    if mac:
-        cpu = "arm64" if arch == "arm64" else "x86_64"
-        flags = ["-arch", cpu, "-mmacosx-version-min=14.0"]
-        options += ["--cc=clang", "--target-os=darwin", "--arch=" + ("aarch64" if arch == "arm64" else cpu),
-                    "--extra-cflags=" + " ".join(flags), "--extra-ldflags=" + " ".join(flags)]
-        if cpu != platform.machine():
-            options.append("--enable-cross-compile")
-        link = ["clang", *flags, "-Wl,-headerpad_max_install_names"]
-    else:
-        # DT_RPATH also covers the wheel's indirect dependencies (e.g. libass).
-        link = ["cc", "-Wl,--disable-new-dtags,-rpath,$ORIGIN/../packages/ffpyplayer.libs",
-                "-Xlinker", "-rpath-link", "-Xlinker", str(libs[0].parent)]
-    subprocess.run(["./configure", *options], cwd=src, check=True, stdout=subprocess.DEVNULL)
-    # Ask the upstream Makefile for the frontend objects. Do not build libav*.
-    subprocess.run(["make", "-f", "Makefile", "-f", "-", "-j4", "praat-cli"], cwd=src,
-                   input=b"praat-cli: $(OBJS-ffmpeg)\n", check=True)
-    objects = sorted((src / "fftools").glob("*.o"))
-    subprocess.run([*link, *objects, *libs, "-lm", "-pthread", "-o", output], check=True)
-    if mac:
-        relocate_macos(output, libs)
-    else:
-        subprocess.run(["strip", output], check=True)
-    print(f"FFmpeg frontend: {arch}, {output.stat().st_size:,} bytes")
+    # The wheel also bundles codecs that were only needed by the discarded build.
+    for path in libs[0].parent.iterdir():
+        if path.is_file() and not path.name.startswith("libSDL2-"):
+            path.unlink()
+    commands = runtime / "bin"
+    commands.mkdir(exist_ok=True)
+    mapping = {}
+    for (name, version), dest in zip(LIBRARIES.items(), libs):
+        major = version.split(".")[0]
+        original = f"lib{name}.{major}.dylib" if mac else f"lib{name}.so.{major}"
+        shutil.copy2(media / original, dest)
+        mapping[original] = dest.name
+    for name in ("ffmpeg", "ffprobe"):
+        shutil.copy2(media / name, commands / name)
+        (commands / name).chmod(0o755)
+    for binary in [*libs, commands / "ffmpeg", commands / "ffprobe"]:
+        if mac:
+            relocate_macos(binary, libs)
+        else:
+            rpath = "$ORIGIN" if binary in libs else "$ORIGIN/../packages/ffpyplayer.libs"
+            args = ["patchelf", "--force-rpath", "--set-rpath", rpath]
+            if binary in libs:
+                args.extend(["--set-soname", binary.name])
+            needed = subprocess.check_output(["patchelf", "--print-needed", binary], text=True)
+            for dep in needed.splitlines():
+                if dep in mapping:
+                    args.extend(["--replace-needed", dep, mapping[dep]])
+            subprocess.run([*args, binary], check=True)
 
 
 def build_frontends(target, runtime):
-    with tempfile.TemporaryDirectory(prefix="praat-ffmpeg-") as name:
-        work = Path(name)
-        archive = source_archive(work)
-        for arch in (["arm64", "x64"] if target == "macos" else ["x64"]):
-            compile_cli(runtime.resolve() / arch, arch, target == "macos", archive, work)
+    for arch in (["arm64", "x64"] if target == "macos" else ["x64"]):
+        base = runtime.resolve() / arch
+        media = TOOLS.parent / "build/media" / target / arch
+        if not (media / "licenses/media-sources.txt").is_file():
+            if target == "windows":
+                raise RuntimeError("Build Windows media in Linux/WSL first: python3 tools/build_media_cli.py windows x64")
+            compile_media(target, arch, media)
+        if (media / "licenses/media-sources.txt").read_bytes() != LOCK.read_bytes():
+            raise ValueError("Rebuild media for the current lock file")
+        shutil.copytree(media / "licenses", base / "media-licenses")
+        if target == "windows":
+            parent = base / "packages/share/ffpyplayer"
+            folder = parent / "ffmpeg"
+            shutil.rmtree(folder)
+            (folder / "bin").mkdir(parents=True)
+            for item in media.iterdir():
+                if item.suffix in (".dll", ".exe"):
+                    shutil.copy2(item, folder / "bin")
+            shutil.copy2(media / "SDL2.dll", parent / "sdl/bin/SDL2.dll")
+        else:
+            install_unix(base, media, target == "macos")
 
 
 def verify_frontend(resources):
     arch = "arm64" if platform.machine() == "arm64" else "x64"
     binary = resources / "runtime" / arch / "bin/ffmpeg"
-    # No device access. Exercise the installed copy with no system CLI on PATH.
     subprocess.run([binary, "-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=s=64x64:d=0.2",
                     "-f", "lavfi", "-i", "anullsrc=d=0.2", "-c:v", "libx264", "-c:a", "aac",
                     "-f", "null", "-"], check=True, timeout=20, env={**os.environ, "PATH": ""})
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("target", choices=("sources", "windows", "linux", "macos"))
+    parser.add_argument("arch_or_archive")
+    args = parser.parse_args()
+    if args.target == "sources":
+        sources(args.arch_or_archive)
+    else:
+        compile_media(args.target, args.arch_or_archive,
+                      TOOLS.parent / "build/media" / args.target / args.arch_or_archive)
