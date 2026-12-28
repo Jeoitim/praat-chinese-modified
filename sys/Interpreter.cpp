@@ -2293,6 +2293,7 @@ static void private_Interpreter_initialize (Interpreter me, autostring32 text, c
 		Interpreter_addStringVariable(me,U"ffmpegExecutable$",praat_chineseTool(U"ffmpeg"));
 		Interpreter_addStringVariable(me,U"ffplayExecutable$",praat_chineseTool(U"ffplay"));
 		Interpreter_addStringVariable(me,U"pythonExecutable$",praat_python_getExecutablePath());
+		Interpreter_addStringVariable(me,U"toolsPython$",praat_chineseToolsPython());
 		{// scope
 			structMelderFolder folder { };
 			Melder_getCurrentFolder (& folder);

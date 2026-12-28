@@ -1,0 +1,9 @@
+# Runtime only. Compile with uv pip compile --universal --python-version 3.14 --generate-hashes
+customtkinter==5.2.2
+capture-system-or-process-audio==1.4.2
+ffpyplayer==4.5.4
+pycaw==20260927 ; sys_platform == 'win32'
+jieba==0.42.1
+# jieba uses pkg_resources
+setuptools==81.0.0
+wordcloud==1.9.6

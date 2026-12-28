@@ -1,5 +1,6 @@
 """Package the complete modified edition, without Windows tools on Unix."""
 import argparse
+from bundle_runtime import bundle
 import plistlib
 import shutil
 import subprocess
@@ -37,6 +38,7 @@ def main():
         shutil.copytree(args.executable, args.destination)
         resources = args.destination / "Contents/Resources"
         copy_resources(resources)
+        bundle(args.platform, resources)
         info_file = args.destination / "Contents/Info.plist"
         info = plistlib.loads(info_file.read_bytes())
         original_binary = args.destination / "Contents/MacOS/Praat"
@@ -58,6 +60,7 @@ def main():
         subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(args.destination)],check=True)
     else:
         copy_resources(args.destination)
+        bundle(args.platform, args.destination)
         name = "PraatChineseModified.exe" if args.platform == "windows" else "PraatChineseModified"
         shutil.copy2(args.executable, args.destination/name)
         if args.platform == "windows":

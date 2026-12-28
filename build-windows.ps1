@@ -1,4 +1,4 @@
-param([int]$Jobs = 6, [string]$PackageDirectory = 'dist/PraatChineseModified-7.0.03-jeoitim.2')
+param([int]$Jobs = 6, [string]$PackageDirectory = 'dist/PraatChineseModified-7.0.03-jeoitim.3')
 $ErrorActionPreference = 'Stop'
 $projectPath = $PSScriptRoot
 $compiler = Get-Command g++ -ErrorAction Stop
@@ -28,7 +28,9 @@ try {
     & $makePath @makeArguments
     if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
     $packageDirectory = Join-Path $projectPath $PackageDirectory
-    New-Item -ItemType Directory -Path $packageDirectory -Force | Out-Null
+    if (Test-Path -LiteralPath $packageDirectory) { throw 'Choose a new package directory.' }
+    python -B tools/bundle_runtime.py windows $packageDirectory
+    if ($LASTEXITCODE -ne 0) { throw 'Portable Python build failed.' }
     Copy-Item -LiteralPath 'build/PraatChineseModified.exe' -Destination (Join-Path $packageDirectory 'PraatChineseModified.exe')
     $packageAssets = Join-Path $packageDirectory 'assets'
     New-Item -ItemType Directory -Path $packageAssets -Force | Out-Null

@@ -17,6 +17,10 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.7"
+          enable-cache: false
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.ref }}
@@ -52,6 +56,10 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     steps:
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.7"
+          enable-cache: false
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.ref }}
@@ -75,6 +83,10 @@ jobs:
   macos:
     runs-on: macos-15
     steps:
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.7"
+          enable-cache: false
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.ref }}

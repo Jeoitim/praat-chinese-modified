@@ -454,6 +454,20 @@ void praat_chinese_loadFonts () {
     #endif
 }
 
+const char32_t * praat_chineseToolsPython () {
+    static std::u32string path;
+    auto runtime = std::filesystem::path(applicationDirectory) / "runtime";
+    #if defined (_WIN32)
+        runtime /= "x64/python/python.exe";
+    #elif defined (__aarch64__) || defined (__arm64__)
+        runtime /= "arm64/python/bin/python3";
+    #else
+        runtime /= "x64/python/bin/python3";
+    #endif
+    path = runtime.u32string();
+    return path.c_str();
+}
+
 const char32_t * praat_chineseTool (const char32_t *name) {
     static std::u32string path;
     auto filename=std::u32string(name);
