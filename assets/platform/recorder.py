@@ -1,6 +1,7 @@
 """Screen, camera and audio recorder by jeoitim. Original workflows by 贝先明、向柠."""
 from contextlib import ExitStack
 from dataclasses import dataclass
+import math
 import os
 from pathlib import Path
 import platform
@@ -113,7 +114,7 @@ def system_font():
 
 
 def video_filters(folder, text, font=None):
-    filters = ["pad=ceil(iw/2)*2:ceil(ih/2)*2", "fps=25"]
+    filters = ["setpts=PTS-STARTPTS", "pad=ceil(iw/2)*2:ceil(ih/2)*2", f"fps={FPS}"]
     if text:
         font = Path(font) if font else system_font()
         if not font or not font.is_file():
@@ -127,7 +128,26 @@ def video_filters(folder, text, font=None):
     return ",".join(filters)
 
 
-def consume(stream, audio, stop, on_data, clock=time.monotonic):
+class PeakMeter:
+    """Peak of the actual little-endian 16-bit stereo mix since the last UI poll."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.peak = 0
+
+    def feed(self, pcm):
+        if pcm:
+            samples = memoryview(pcm).cast("h")
+            peak = max(max(samples), -min(samples))
+            with self.lock:
+                self.peak = max(self.peak, peak)
+
+    def read_db(self):
+        with self.lock:
+            peak, self.peak = self.peak, 0
+        return 20 * math.log10(peak / 32768) if peak else -math.inf
+
+
+def consume(stream, audio, stop, on_data, clock=time.monotonic, meter=None):
     audio.setparams((2, 2, RATE, 0, "NONE", ""))
     last = clock()
     while not stop.is_set():
@@ -141,7 +161,10 @@ def consume(stream, audio, stop, on_data, clock=time.monotonic):
                 raise ValueError("声音格式发生变化，请重新录制。")
             if audio.tell() + block.frames >= (2**32 - 44) // 4:
                 raise ValueError("WAV 即将达到 4 GB，请分段录制。")
-            audio.writeframesraw(block.to_bytes())
+            pcm = block.to_bytes()
+            audio.writeframesraw(pcm)
+            if meter is not None:
+                meter.feed(pcm)
             last = clock()
         if clock() - last > 4:
             raise ValueError("持续未收到声音数据，请检查回环设备和权限。")
@@ -210,25 +233,41 @@ def estimated_rate(samples, elapsed):
         return RATE
     measured = samples / elapsed
     if abs(measured / RATE - 1) > 0.001:
-        raise ValueError("声音采集时间发生跳变，已保留分轨。")
+        # A large discontinuity is not oscillator drift. Keep the pitch and
+        # let the common timeline handle the missing or surplus samples.
+        return RATE
     return round(measured)
+
+
+def audio_alignment(frames, offset, samples, elapsed):
+    """Match the 25 fps recording timeline in exact 48 kHz sample units."""
+    if samples <= 0:
+        raise ValueError("未收到声音，请检查设备后重试。")
+    length = round(frames * RATE / FPS)
+    rate = estimated_rate(samples, elapsed)
+    shift = round(offset * RATE)
+    # Progress and first audio arrivals are estimates. If they imply *no*
+    # overlap, keep the real audio from its beginning rather than discarding it.
+    if shift >= round(samples * RATE / rate) or -shift >= length:
+        shift = 0
+    filters = [f"asetrate={rate}", f"aresample={RATE}"]
+    if shift > 0:
+        filters.extend([f"atrim=start_sample={shift}", "asetpts=PTS-STARTPTS"])
+    elif shift < 0:
+        filters.append(f"adelay={-shift}S:all=1")
+    filters.extend([f"apad=whole_len={length}", f"atrim=end_sample={length}", "asetpts=N/SR/TB"])
+    return ",".join(filters)
 
 
 def mux(ffmpeg, folder, destination, video, audio_start, samples, elapsed):
     if video.process.returncode or not video.frames:
         raise ValueError("视频为空或未能正常收尾，请检查录制权限。")
-    duration = video.frames / FPS
     args = [ffmpeg, "-nostdin", "-v", "error", "-n", "-i", "video.mkv"]
     if audio_start is not None:
         offset = (video.origin or video.started) - audio_start
-        rate = estimated_rate(samples, elapsed)
-        available = samples / rate - offset
-        if available < duration - 0.5 or available <= 0:
-            raise ValueError("声音和画面时长不一致，已保留分轨。")
-        align = (f"atrim=start={offset},asetpts=PTS-STARTPTS" if offset >= 0
-                 else f"adelay={round(-offset * 1000)}:all=1")
-        args += ["-i", "audio.wav", "-map", "0:v", "-map", "1:a", "-af",
-                 f"asetrate={rate},aresample={RATE},{align},apad,atrim=duration={duration}", "-c:a", "aac", "-b:a", "192k"]
+        align = audio_alignment(video.frames, offset, samples, elapsed)
+        args += ["-i", "audio.wav", "-map", "0:v", "-map", "1:a", "-af", align,
+                 "-c:a", "aac", "-b:a", "192k"]
     args += ["-c:v", "copy", "-movflags", "+faststart", str(destination)]
     p = subprocess.run(args, cwd=folder, capture_output=True, creationflags=HIDDEN)
     if p.returncode:
@@ -236,7 +275,7 @@ def mux(ffmpeg, folder, destination, video, audio_start, samples, elapsed):
 
 
 def record(data, ffmpeg, output, source, camera, targets, text, font, stop, notify,
-           *, api=None, inputs=video_input):
+           *, api=None, inputs=video_input, meter=None):
     """Caller must explicitly approve capture. No devices opened by importing this module."""
     output = Path(output).absolute()
     if source == "audio" and not targets:
@@ -292,7 +331,7 @@ def record(data, ffmpeg, output, source, camera, targets, text, font, stop, noti
                         ready = True
 
                 if targets:
-                    consume(stream, audio, stop, progress)
+                    consume(stream, audio, stop, progress, meter=meter)
                 else:
                     while not stop.wait(0.05):
                         progress(0, time.monotonic())

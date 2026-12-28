@@ -465,6 +465,10 @@ const char32_t * praat_chineseTool (const char32_t *name) {
         filename += U".exe";
     #endif
     auto bundled=std::filesystem::path(applicationDirectory)/filename;
+    #if defined (_WIN32)
+        auto media = std::filesystem::path(applicationDirectory) / "runtime/x64/packages/share/ffpyplayer/ffmpeg/bin" / filename;
+        if (std::filesystem::is_regular_file(media)) bundled = media;
+    #endif
     if(!std::filesystem::is_regular_file(bundled)) bundled=std::filesystem::path(applicationDirectory)/"assets"/"tools"/filename;
     path=std::filesystem::is_regular_file(bundled) ? bundled.u32string() : filename;
     return path.c_str();

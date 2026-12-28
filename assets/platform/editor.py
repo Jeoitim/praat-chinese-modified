@@ -4,6 +4,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox
 import threading
+import time
 
 import customtkinter as ct
 from PIL import Image, ImageTk
@@ -65,6 +66,8 @@ class Editor(Page):
         self.playing = False
         self.seek_id = 0
         self.limit = None
+        self.opening = None
+        self.pending_seek = None
         controls = row(self)
         button(controls, "打开文件", self.open, width=105).pack(side="left", padx=(0, 10))
         self.name = label(controls, "尚未打开媒体", color=DIM)
@@ -176,8 +179,9 @@ class Editor(Page):
         self.position(pos)
         self.seek_id += 1
         request, path = self.seek_id, self.path
-        if self.player:
-            self.player.seek(pos, relative=False, accurate=True)
+        # While paused or loading, scrubbing only updates the preview. The
+        # decoder gets the last requested position when playback resumes.
+        self.pending_seek = pos
         if self.info.video and not self.playing:
             at = min(pos, max(0, self.info.seconds - 0.05))
 
@@ -209,22 +213,50 @@ class Editor(Page):
         try:
             from ffpyplayer.player import MediaPlayer
             if self.player is None:
-                self.player = MediaPlayer(str(self.path), ff_opts={"paused": True, "out_fmt": "rgb24"})
+                opts = {"paused": True, "out_fmt": "rgb24"}
                 if self.info.video:
-                    self.player.set_size(900, -1)
+                    opts.update(x=900, y=-1)
+                self.player = MediaPlayer(str(self.path), ff_opts=opts)
+                self.opening = time.monotonic()
+                self.pending_seek = position if position else None
+            elif limit is not None or self.timeline.cursor != position:
+                self.pending_seek = position
+            self.position(position)
+            self.seek_id += 1
             self.limit = limit
             self.playing = True
-            self.seek(position)
-            self.player.set_pause(False)
             self.play.configure(text="暂停")
+            if self.opening is None:
+                self.resume()
         except Exception:
             self.leave()
             self.error("无法播放，请检查媒体格式和音频输出。")
+
+    def resume(self):
+        if self.pending_seek is not None:
+            self.player.seek(self.pending_seek, relative=False, accurate=True)
+            self.pending_seek = None
+        self.player.set_pause(False)
+
+    def ready(self):
+        # ffpyplayer 4.5.4 opens the demuxer asynchronously. Both seek() and
+        # get_pts() dereference its native format context without a null check.
+        if self.opening is not None:
+            if self.player.get_metadata().get("duration") is None:
+                if time.monotonic() - self.opening > 10:
+                    raise TimeoutError("等待媒体加载超时")
+                return False
+            self.opening = None
+            self.resume()
+        return True
 
     def update_frame(self):
         wait = 35
         if self.playing:
             try:
+                if not self.ready():
+                    self.after(15, self.update_frame)
+                    return
                 frame, delay = self.player.get_frame()
                 if delay == "eof":
                     self.leave()
@@ -235,7 +267,7 @@ class Editor(Page):
                         self.image = Image.frombytes("RGB", image.get_size(), bytes(image.to_bytearray()[0]))
                         self.draw()
                     else:
-                        pts = self.player.get_pts()
+                        pts = None if self.info.video else self.player.get_pts()
                     if pts is not None:
                         self.position(pts)
                         if self.limit is not None and pts >= self.limit:
@@ -249,7 +281,7 @@ class Editor(Page):
         self.after(wait, self.update_frame)
 
     def pause(self):
-        if self.player and self.playing:
+        if self.player and self.playing and self.opening is None:
             self.player.set_pause(True)
         self.playing = False
         self.play.configure(text="播放")
@@ -258,6 +290,7 @@ class Editor(Page):
         self.seek_id += 1
         self.playing = False
         self.play.configure(text="播放")
+        self.opening = self.pending_seek = None
         if self.player:
             old, self.player = self.player, None
             old.close_player()

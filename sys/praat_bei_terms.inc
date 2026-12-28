@@ -585,5 +585,5 @@ static constexpr char kBeiTerms[] = R"BEI(
 	To IntensityTier...	转音强层...
 	Get intensity (dB)	获取音强 (dB)
 	Intensity help	音强帮助
-	Media Studio...	影音工作台...
+	Media Studio	影音工作台
 )BEI";

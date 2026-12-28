@@ -87,7 +87,7 @@ PRAAT_MAC_ARCHS=arm64 JOBS=4 bash build-macos.sh
 
 ## 6. 影音工作台与便携 Python
 
-从 **Praat → 影音工作台…** 打开独立窗口。原有视频处理、转码和音量菜单已合并。录制时仍可操作 Praat。麦克风与系统声音分别选择，初始均为关闭。选择摄像头后请确认设备名称。插拔设备后可点击“刷新设备”。开始录制前只查询设备列表，不开流或播放。系统音量操作需要单独确认。
+从 **Praat → 影音工作台** 打开独立窗口。原有视频处理、转码和音量菜单已合并。录制时仍可操作 Praat。麦克风与系统声音分别选择，初始均为关闭。选择摄像头后请确认设备名称。插拔设备后可点击“刷新设备”。开始录制前只查询设备列表，不开流或播放。系统音量操作需要单独确认。
 
 | 目标 | 画面 | 麦克风 | 系统声音 |
 | --- | --- | --- | --- |
@@ -97,9 +97,9 @@ PRAAT_MAC_ARCHS=arm64 JOBS=4 bash build-macos.sh
 | 只录系统声音 | 仅声音 | 关闭 | 选择扬声器或耳机 |
 | 线路输入 | 仅声音 | 选择实际线路输入 | 关闭 |
 
-点击“开始录制”后查看计时。点击“停止并保存”并等待完成，无需预设时长。默认写入 data，可更改目录。录制视频在 data/.tmp 暂存 MKV 和声音分轨，结束后封装 MP4。声音为 48 kHz 双声道 16 位 PCM，每小时约 691 MB，另需视频和成品空间。WAV 临近 4 GB 时会停止并提示。异常时按提示检查临时分轨，其中可能含有个人音视频，请妥善保管或自行清理。无预设水印文字，开启后使用本机中文黑体或所选字体。
+点击“开始录制”后，计时旁的电平表显示写入声音的混合峰值（dBFS）。接近 0 dBFS 时会亮红，显示“静音”表示信号低于电平表的显示范围。只录画面时显示“未启用”。点击“停止并保存”并等待完成，无需预设时长。默认写入 data，可更改目录。录制视频在 data/.tmp 暂存 MKV 和声音分轨，结束后封装 MP4。以 25 帧/秒的画面为准，根据两路首批数据到达时间估算起点差。声音提前时裁去开头，延后时补静音，末尾按画面长度裁剪或补静音。设备内部延迟仍可能影响口型同步。声音为 48 kHz 双声道 16 位 PCM，每小时约 691 MB，另需视频和成品空间。WAV 临近 4 GB 时会停止并提示。异常时按提示检查临时分轨，其中可能含有个人音视频，请妥善保管或自行清理。无预设水印文字，开启后使用本机中文黑体或所选字体。
 
-- Windows 使用 FFmpeg gdigrab、DirectShow 与 WASAPI 共享回环。录制所选播放端点的声音，独占模式及受保护内容可能无法获取。没有“立体声混音”时仍可选择播放设备。“线路输入”是否能接收扬声器声音取决于布线与驱动。
+- Windows 从内置 ffpyplayer 获取 FFmpeg 命令行程序，使用 FFmpeg gdigrab、DirectShow 与 WASAPI 共享回环。录制所选播放端点的声音，独占模式及受保护内容可能无法获取。没有“立体声混音”时仍可选择播放设备。“线路输入”是否能接收扬声器声音取决于布线与驱动。
 - Linux 使用 X11、V4L2 和 PipeWire 或 PulseAudio。原生 Wayland 屏幕录制尚未支持。系统音量需要 pactl，设置界面可使用 pavucontrol。音频库的 Linux x64 wheel 要求 glibc 2.28 或更高版本。
 - macOS 使用 AVFoundation，需确认屏幕或摄像头索引对应的设备。音频组件的二进制包要求 macOS 14 或更高版本，具体后端还受系统版本与授权限制。允许实际采集程序使用相应的屏幕、摄像头和麦克风权限。通用包分别装配 Apple Silicon 与 Intel 运行时。
 - Linux 和 macOS 另需 FFmpeg，视频输出使用 libx264、AAC，文字水印还需要 drawtext。系统声音与设备选择受本机驱动和权限限制。没有可用来源时请检查权限和共享模式，勿将另一支麦克风当作回环。
@@ -111,7 +111,7 @@ PRAAT_MAC_ARCHS=arm64 JOBS=4 bash build-macos.sh
 内置工具通过 `toolsPython$` 运行。用户 Python 脚本仍使用设置中的 `pythonExecutable$`。分词、词性和词云分别使用 jieba、wordcloud、Pillow 等内置库。词云需要指定支持中文的字体。可从包根目录独立启动影音工作台，例如 Windows 下运行
 
 ```powershell
-.\runtime\x64\python\python.exe -I -B assets/platform/launcher.py studio data .\ffmpeg.exe
+.\runtime\x64\python\python.exe -I -B assets/platform/launcher.py studio data .\runtime\x64\packages\share\ffpyplayer\ffmpeg\bin\ffmpeg.exe
 ```
 
 版本由 tools/bundle_runtime.py 固定为 CPython 3.14.10，依赖与哈希清单见 tools/runtime。升级依赖后按 requirements.txt 开头的命令重新生成锁文件并验证各目标。运行时由构建脚本生成，不提交本机环境。
@@ -126,7 +126,7 @@ python3 tests/chinese/test_media_jobs.py
 python3 tests/chinese/run_script_checks.py /absolute/path/PraatChineseModified
 ```
 
-Windows 将可执行路径换为包内 `.exe`。`--FULL-TRUST` 只应用于已审阅的仓库测试脚本：这些测试在独立目录写入样本和结果，并调用 FFmpeg 转换样本，不操作录音、录像、音量或应用启动。自动验证覆盖全部脚本的平台依赖检查、脚本控制结构、兼容数值、资源定位、PNG / PDF、代表性数据脚本和媒体转换。设备操作不在无人值守测试中自动执行。
+Windows 将可执行路径换为包内 `.exe`。测试录制和导出时，可将环境变量 `PRAAT_TEST_FFMPEG` 指向包内的 FFmpeg。用包内 Python 运行 `tests/chinese/test_studio.py <包根目录>`，在隐藏窗口中验证模拟设备、电平显示及合成视频的播放和定位。`--FULL-TRUST` 只应用于已审阅的仓库测试脚本：这些测试在独立目录写入样本和结果，并调用 FFmpeg 转换样本，不操作录音、录像、音量或应用启动。自动验证覆盖全部脚本的平台依赖检查、脚本控制结构、兼容数值、资源定位、PNG / PDF、代表性数据脚本和媒体转换。设备操作不在无人值守测试中自动执行。
 
 贡献平台适配时，请提供操作系统、架构、依赖版本、构建日志及重现数据；涉及录像或音量时补充设备后端和权限状态。GitHub Actions 生成构建产物供验证，正式发布仍通过草稿 Release 检查后进行。
 

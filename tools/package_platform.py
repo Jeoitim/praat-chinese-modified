@@ -73,9 +73,12 @@ def main():
         name = "PraatChineseModified.exe" if args.platform == "windows" else "PraatChineseModified"
         shutil.copy2(args.executable, args.destination/name)
         if args.platform == "windows":
-            for file in (ROOT/"assets/tools").iterdir():
-                if file.name in ("ffmpeg.exe", "libwinpthread-1.dll"):
-                    shutil.copy2(file, args.destination / file.name)
+            shutil.copy2(ROOT / "assets/tools/libwinpthread-1.dll", args.destination)
+            media = args.destination / "runtime/x64/packages/share/ffpyplayer/ffmpeg/bin"
+            for tool in ("ffmpeg.exe", "ffplay.exe"):
+                if not (media / tool).is_file():
+                    raise FileNotFoundError(media / tool)
+            subprocess.run([str(media / "ffmpeg.exe"), "-version"], check=True, stdout=subprocess.DEVNULL)
         else:
             (args.destination/name).chmod(0o755)
     print(f"Complete {args.platform} package: {args.destination}")

@@ -1,5 +1,7 @@
 """No devices. Replace both the native audio API and the video input."""
+import json
 import math
+import os
 from pathlib import Path
 import shutil
 import struct
@@ -16,7 +18,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "assets/platform"))
 import recorder as rec
 
-FF = str(ROOT / "assets/tools/ffmpeg.exe") if sys.platform == "win32" else shutil.which("ffmpeg")
+FF = os.environ.get("PRAAT_TEST_FFMPEG") or (
+    str(ROOT / "assets/tools/ffmpeg.exe") if sys.platform == "win32" else shutil.which("ffmpeg"))
 
 
 class FakeStream:
@@ -80,8 +83,54 @@ class RecorderTests(unittest.TestCase):
             samples = round(1800 * rec.RATE * (1 + ppm / 1e6))
             rate = rec.estimated_rate(samples, 1800)
             self.assertAlmostEqual(samples / rate, 1800, delta=0.04)
-        with self.assertRaises(ValueError):
-            rec.estimated_rate(1780 * rec.RATE, 1800)
+        self.assertEqual(rec.estimated_rate(1780 * rec.RATE, 1800), rec.RATE)
+
+    def test_meter(self):
+        meter = rec.PeakMeter()
+        meter.feed(bytes(40))
+        self.assertEqual(meter.read_db(), -math.inf)
+        meter.feed(struct.pack("<hh", 0, -16384))
+        meter.feed(struct.pack("<hh", 250, 0))
+        self.assertAlmostEqual(meter.read_db(), -6.02, places=2)
+        self.assertEqual(meter.read_db(), -math.inf)
+        meter.feed(struct.pack("<hh", -32768, 0))
+        self.assertEqual(meter.read_db(), 0)
+
+    def test_alignment(self):
+        with tempfile.TemporaryDirectory(prefix="对齐 & ") as name:
+            folder = Path(name)
+            def generate(*args):
+                subprocess.run([FF, "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", *args],
+                               cwd=folder, check=True, timeout=10)
+            generate("testsrc2=size=160x90:rate=25:duration=3", "-c:v", "libx264",
+                     "-tune", "zerolatency", "video.mkv")
+            video = Obj(frames=75, origin=10, process=Obj(returncode=0))
+            for i, (offset, seconds) in enumerate([(0.7, 3), (-0.8, 4), (0, 1.5), (0, 5), (6, 3)]):
+                with self.subTest(offset=offset, seconds=seconds):
+                    generate(f"sine=f=440:r=48000:d={seconds}", "-ac", "2", "audio.wav")
+                    dest = folder / f"合成{i}.mp4"
+                    rec.mux(FF, folder, dest, video, 10 - offset, int(seconds * rec.RATE), seconds)
+                    probe = Path(FF).with_name("ffprobe.exe" if sys.platform == "win32" else "ffprobe")
+                    if probe.is_file():
+                        streams = json.loads(subprocess.check_output([
+                            str(probe), "-v", "error", "-show_entries", "stream=codec_type,start_time,duration",
+                            "-of", "json", str(dest)], timeout=10))["streams"]
+                        self.assertEqual([s["codec_type"] for s in streams], ["video", "audio"])
+                        for stream in streams:
+                            self.assertAlmostEqual(float(stream["start_time"]), 0, delta=1 / rec.RATE)
+                            self.assertAlmostEqual(float(stream["duration"]), 3, delta=1 / rec.RATE)
+                    pcm = subprocess.check_output([FF, "-v", "error", "-i", str(dest), "-map",
+                                                   "0:a", "-f", "s16le", "-"], timeout=10)
+                    # AAC packet padding can add less than one frame of decoded audio.
+                    self.assertAlmostEqual(len(pcm) / 4, 3 * rec.RATE, delta=1023)
+                    def audible(at):
+                        start = int(at * rec.RATE * 4)
+                        return max(memoryview(pcm[start:start + 9600]).cast("h")) > 500
+                    self.assertEqual(audible(0.2), offset >= 0)
+                    self.assertTrue(audible(1.0))
+                    self.assertEqual(audible(2.8), offset > seconds or seconds - offset > 2.8)
+            with self.assertRaises(ValueError):
+                rec.audio_alignment(75, 0, 0, 0)
 
     def test_record(self):
         with tempfile.TemporaryDirectory(prefix="混录 & ") as name:
@@ -103,8 +152,10 @@ class RecorderTests(unittest.TestCase):
                             # while FFmpeg is still starting on a busy CI runner.
                             api.blocks = api.count + 75
                     text = "汉字 : % ' &" if rec.system_font() and video else ""
+                    meter = rec.PeakMeter()
                     rec.record(data, FF, out, mode, None, list(map(target, sources)), text,
-                               None, stop, notify, api=api, inputs=synthetic)
+                               None, stop, notify, api=api, inputs=synthetic, meter=meter)
+                    self.assertAlmostEqual(meter.read_db(), -14.75, places=2)
                     self.assertTrue(api.closed)
                     self.assertEqual(states, ["recording", "saving"])
                     if video:

@@ -562,6 +562,9 @@ const char32_t* Melder_trCtx (const char32_t* key, const char32_t* ctx) noexcept
 	const std::u32string_view cv (ctx ? ctx : U"");
 
 	// Only decorate the displayed script label. Keep stored command names intact.
+	// Keep the existing command name callable, but show a plain application entry.
+	if (kv == U"⁺影音工作台...")
+		return Melder_trCtx (U"Media Studio", ctx);
 	const size_t offset = kv.front() == U'⁺' ? 1 : 0;
 	if (kv.substr (offset, 4) == U"Bei " || kv.substr (offset, 4) == U"bei ") {
 		std::u32string label (U"Ⓑ ");

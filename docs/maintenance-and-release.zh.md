@@ -48,9 +48,9 @@ assets/
   platform/
   docs/
   icon.png
-ffmpeg.exe
+libwinpthread-1.dll
 runtime/x64/python/
-runtime/x64/packages/
+runtime/x64/packages/share/ffpyplayer/ffmpeg/bin/
 README.md
 THIRD_PARTY_NOTICES.md
 gpl-3.0.txt

@@ -98,12 +98,16 @@ def main():
             assert (data/(graph_name+"-average.xls")).is_file()
             assert any((data).glob(graph_name+"-average.*"))
 
-        ffmpeg = shutil.which("ffmpeg")
-        if not ffmpeg:
-            for candidate in [executable.parent / "ffmpeg.exe", ROOT / "assets/tools/ffmpeg.exe"]:
-                if candidate.is_file():
-                    ffmpeg = str(candidate)
-                    break
+        bundled = executable.parent / "runtime/x64/packages/share/ffpyplayer/ffmpeg/bin/ffmpeg.exe"
+        if executable.suffix.lower() == ".exe":
+            assert bundled.is_file() and not (executable.parent / "ffmpeg.exe").exists()
+            script = base / "media-paths.praat"
+            script.write_text("assert fileReadable(ffmpegExecutable$)\nassert fileReadable(ffplayExecutable$)\n"
+                              'runSubprocess: ffmpegExecutable$, "-version"\n', encoding="utf-8")
+            run(script)
+            ffmpeg = str(bundled)
+        else:
+            ffmpeg = shutil.which("ffmpeg")
         if not ffmpeg:
             raise AssertionError("FFmpeg is needed for the media smoke test")
         media = base / "媒体 中文 & 空格"

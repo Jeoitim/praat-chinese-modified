@@ -92,8 +92,8 @@ def check_about(proc):
     objects = find_window(proc, "修改版 · 对象")
     bar = get_menu(objects)
     studio = [name for i in range(count(bar)) for name, _ in scan(submenu(bar, i))
-              if name.lstrip("⁺") == "影音工作台..."]
-    assert len(studio) == 1, studio
+              if "影音工作台" in name]
+    assert studio == ["影音工作台"], studio
     items = [
         (title(bar, i), name, item)
         for i in range(count(bar))

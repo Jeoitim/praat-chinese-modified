@@ -1,4 +1,5 @@
 """Offline media conversions using only generated audio and video."""
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -10,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "assets/platform"))
 import media_jobs as jobs
 
-FF = str(ROOT / "assets/tools/ffmpeg.exe") if sys.platform == "win32" else shutil.which("ffmpeg")
+FF = os.environ.get("PRAAT_TEST_FFMPEG") or (
+    str(ROOT / "assets/tools/ffmpeg.exe") if sys.platform == "win32" else shutil.which("ffmpeg"))
 
 
 class ExportTests(unittest.TestCase):

@@ -6,7 +6,7 @@ from queue import Empty, Queue
 import sys
 import threading
 import time
-from tkinter import filedialog, messagebox
+from tkinter import Canvas, filedialog, messagebox
 
 import customtkinter as ct
 from PIL import Image
@@ -171,6 +171,37 @@ class Page(ct.CTkFrame):
         messagebox.showerror("未能完成操作", message, parent=self.app)
 
 
+class LevelBar(ct.CTkFrame):
+    """Display the peak of the saved mix, with a short release between polls."""
+    def __init__(self, parent):
+        super().__init__(parent, fg_color=SOFT, corner_radius=0)
+        self.grid_columnconfigure(0, weight=1)
+        label(self, "录音电平", 12, color=DIM).grid(row=0, column=0, sticky="w")
+        self.value = label(self, "—", 12, color=DIM)
+        self.value.grid(row=0, column=1, sticky="e")
+        self.bar = Canvas(self, width=1, height=12, background=SOFT, highlightthickness=0)
+        self.bar.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(2, 6))
+        self.db = -60
+        self.bar.bind("<Configure>", self.draw)
+
+    def update_level(self, level=None, idle="—"):
+        self.db = -60 if level is None else max(level, self.db - 5, -60)
+        text = idle if level is None else ("静音" if self.db <= -60 else f"{self.db:.0f} dBFS")
+        if self.value.cget("text") != text:
+            self.value.configure(text=text, text_color=RED if self.db >= -3 else DIM)
+        self.draw()
+
+    def draw(self, event=None):
+        self.bar.delete("all")
+        width = self.bar.winfo_width()
+        count = max(1, min(30, width // 6))
+        for i in range(count):
+            threshold = -60 + i * 60 / count
+            color = RED if threshold >= -4 else "#E89C20" if threshold >= -12 else "#149D76"
+            self.bar.create_rectangle(i * width / count, 0, (i + 1) * width / count - 2, 12,
+                                      fill=color if self.db > threshold else "#D9E1EB", outline="")
+
+
 class Capture(Page):
     def __init__(self, app):
         super().__init__(app, "录制", "选择画面和声音来源，点击停止后保存。")
@@ -210,15 +241,23 @@ class Capture(Page):
         self.dir_name.pack(side="left", fill="x", expand=True)
         foot = ct.CTkFrame(self, fg_color=SOFT, corner_radius=15)
         foot.pack(side="bottom", fill="x", pady=(12, 4))
-        self.action = button(foot, "开始录制", self.toggle, True)
-        self.action.pack(side="right", padx=18)
-        self.open_file = button(foot, "打开成品", self.app.open_saved, width=96)
-        if self.app.last_recording:
-            self.open_file.pack(side="right")
-        self.clock = label(foot, "00:00:00", 24, bold=True)
-        self.clock.pack(anchor="w", padx=18, pady=(14, 0))
-        self.status = label(foot, "准备就绪", 13, color=DIM)
-        self.status.pack(anchor="w", padx=18, pady=(0, 10))
+        foot.grid_columnconfigure(1, weight=1)
+        timer = ct.CTkFrame(foot, fg_color="transparent")
+        timer.grid(row=0, column=0, padx=(16, 0), pady=12, sticky="w")
+        self.clock = label(timer, "00:00:00", 24, bold=True)
+        self.clock.pack(anchor="w")
+        self.status = label(timer, "准备就绪", 13, color=DIM)
+        self.status.pack(anchor="w")
+        self.meter = self.tick_id = None
+        self.level = LevelBar(foot)
+        self.level.grid(row=0, column=1, padx=20, sticky="ew")
+        self.open_file = button(foot, "打开成品", self.app.open_saved, width=96, border_width=1, border_color=LINE)
+        self.open_file.configure(fg_color=WHITE, text_color=BLUE)
+        self.open_file.grid(row=0, column=2, padx=(0, 10))
+        if not self.app.last_recording:
+            self.open_file.grid_remove()
+        self.action = button(foot, "开始录制", self.toggle, True, width=120)
+        self.action.grid(row=0, column=3, padx=(0, 16))
         self.hint = label(self, "点击“刷新设备”列出声音输入与播放设备。", 13, color=DIM,
                           wraplength=520, justify="left")
         self.hint.pack(fill="x", pady=4)
@@ -324,7 +363,9 @@ class Capture(Page):
         ext = ".wav" if mode == "audio" else ".mp4"
         path = self.destination / (datetime.now().strftime("录制-%Y%m%d-%H%M%S-%f") + ext)
         text = self.mark.get()
-        self.open_file.pack_forget()
+        self.open_file.grid_remove()
+        self.meter = recorder.PeakMeter() if targets else None
+        self.level.update_level(idle="等待输入" if targets else "未启用")
         self.stop = threading.Event()
         self.clock.configure(text="00:00:00")
         self.status.configure(text="正在打开所选设备…")
@@ -337,7 +378,7 @@ class Capture(Page):
             self.app.events.put((self.transition, (state,)))
 
         self.app.run(lambda: recorder.record(self.app.data, self.app.ffmpeg, path, mode, camera, targets,
-                                            text, self.font_file, self.stop, notify),
+                                            text, self.font_file, self.stop, notify, meter=self.meter),
                      lambda _: self.reset(path), lambda error: self.reset(None, error))
 
     def transition(self, state):
@@ -350,20 +391,33 @@ class Capture(Page):
 
     def tick(self):
         if self.start is not None:
-            self.clock.configure(text=timecode(time.monotonic() - self.start))
-            self.after(250, self.tick)
+            current = timecode(time.monotonic() - self.start)
+            if self.clock.cget("text") != current:
+                self.clock.configure(text=current)
+            if self.meter:
+                self.level.update_level(self.meter.read_db())
+            self.tick_id = self.after(60 if self.meter else 250, self.tick)
+
+    def stop_timer(self):
+        self.start = None
+        if self.tick_id is not None:
+            self.after_cancel(self.tick_id)
+            self.tick_id = None
+        self.level.update_level()
 
     def finish(self):
         self.stop.set()
-        self.start = None
+        self.stop_timer()
         self.status.configure(text="正在保存…", text_color=DIM)
         self.action.configure(state="disabled")
 
     def reset(self, path, error=None):
-        self.stop = self.start = None
+        self.stop_timer()
+        self.stop = self.meter = None
         if path:
             self.app.last_recording = path
-            self.open_file.pack(side="right")
+        if self.app.last_recording:
+            self.open_file.grid()
         self.status.configure(text="已保存" if path else "未保存", text_color=DIM)
         self.action.configure(text="开始录制", fg_color=BLUE, hover_color="#164BAF", state="normal")
         for item in (*self.boxes[1:], self.browse, self.mode, self.refresh_button):
