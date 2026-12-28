@@ -91,6 +91,9 @@ def labels(proc, parent):
 def check_about(proc):
     objects = find_window(proc, "修改版 · 对象")
     bar = get_menu(objects)
+    studio = [name for i in range(count(bar)) for name, _ in scan(submenu(bar, i))
+              if name.lstrip("⁺") == "影音工作台..."]
+    assert len(studio) == 1, studio
     items = [
         (title(bar, i), name, item)
         for i in range(count(bar))
@@ -172,7 +175,8 @@ def exercise(exe, index, via_key):
         script.write_text(
             """Create TextGrid: 0, 0.5, "words", ""
 Rename: "gridCheck"
-View & Edit alone
+# The upstream editor warns when a sound-only menu is absent. Silence it only in this fixture.
+nowarn View & Edit alone
 Create Sound from formula: "check703", 1, 0, 0.5, 44100, "0.4*sin(2*pi*200*x)"
 View & Edit
 editor Sound check703

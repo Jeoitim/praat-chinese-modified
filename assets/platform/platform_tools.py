@@ -9,6 +9,13 @@ import subprocess
 import sys
 
 
+def executable(name):
+    found = shutil.which(name)
+    if not found:
+        raise ValueError(f"缺少系统工具 {name}。")
+    return found
+
+
 def set_windows_volume(api, kind, action):
     # pycaw returns a wrapped speaker and a raw microphone IMMDevice.
     endpoint = (api.GetSpeakers() if kind == "playback"
@@ -27,6 +34,16 @@ def volume(kind, action, resources=None):
         if action == 1:
             os.startfile("ms-settings:sound")
         else:
+            # Redirect comtypes generated bindings away from the application and AppData.
+            import comtypes
+            import types
+            from pathlib import Path
+            if "comtypes.gen" not in sys.modules:
+                cache = Path(os.environ["XDG_CACHE_HOME"]) / "comtypes"
+                cache.mkdir(parents=True, exist_ok=True)
+                gen = types.ModuleType("comtypes.gen")
+                gen.__path__ = [str(cache)]
+                sys.modules[gen.__name__] = comtypes.gen = gen
             from pycaw.utils import AudioUtilities
             set_windows_volume(AudioUtilities, kind, action)
     elif system == "Darwin":

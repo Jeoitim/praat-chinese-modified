@@ -27,6 +27,7 @@ jobs:
       - uses: msys2/setup-msys2@v2
         with:
           msystem: CLANG64
+          path-type: inherit
           update: true
           install: >-
             make
@@ -42,11 +43,15 @@ jobs:
           make PRAAT_OS=windows PRAAT_ARCH=x64v1 EXECUTABLE_FILE=build/PraatChineseModified.exe -j4
           python tools/package_platform.py windows build/PraatChineseModified.exe dist/PraatChineseModified
           python tests/chinese/test_portability.py
+          python tests/chinese/test_media_jobs.py
+          python tests/chinese/test_recorder.py
+          dist/PraatChineseModified/runtime/x64/python/python.exe -I -B tests/chinese/test_studio.py dist/PraatChineseModified
           dist/PraatChineseModified/PraatChineseModified.exe --utf8 --FULL-TRUST --no-pref-files --pref-dir="$PWD/build/test-prefs" --run tests/chinese/compatibility.praat "$PWD/build/compatibility.txt"
           python tests/chinese/run_script_checks.py dist/PraatChineseModified/PraatChineseModified.exe
           python tests/chinese/run_analysis_regressions.py dist/PraatChineseModified/PraatChineseModified.exe
           python tests/chinese/run_input_format_regressions.py dist/PraatChineseModified/PraatChineseModified.exe
           python tests/chinese/run_editor_measurements.py dist/PraatChineseModified/PraatChineseModified.exe
+          python tests/chinese/run_analysis_controls.py dist/PraatChineseModified/PraatChineseModified.exe
           cd dist
           zip -qr PraatChineseModified-Windows-x64.zip PraatChineseModified -x "PraatChineseModified/data/*" "PraatChineseModified/settings/*"
       - uses: actions/upload-artifact@v4
@@ -72,6 +77,8 @@ jobs:
           set -euo pipefail
           PACKAGE_DIRECTORY=dist/PraatChineseModified JOBS=4 bash build-linux.sh
           python3 tests/chinese/test_portability.py
+          python3 tests/chinese/test_media_jobs.py
+          python3 tests/chinese/test_recorder.py
           python3 tests/chinese/run_script_checks.py dist/PraatChineseModified/PraatChineseModified
           python3 tests/chinese/run_analysis_regressions.py dist/PraatChineseModified/PraatChineseModified
           python3 tests/chinese/run_input_format_regressions.py dist/PraatChineseModified/PraatChineseModified
@@ -97,6 +104,8 @@ jobs:
           set -euo pipefail
           PACKAGE_DIRECTORY=dist/PraatChineseModified.app JOBS=4 bash build-macos.sh
           python3 tests/chinese/test_portability.py
+          python3 tests/chinese/test_media_jobs.py
+          python3 tests/chinese/test_recorder.py
           python3 tests/chinese/run_script_checks.py dist/PraatChineseModified.app/Contents/MacOS/PraatChineseModified
           python3 tests/chinese/run_analysis_regressions.py dist/PraatChineseModified.app/Contents/MacOS/PraatChineseModified
           python3 tests/chinese/run_input_format_regressions.py dist/PraatChineseModified.app/Contents/MacOS/PraatChineseModified

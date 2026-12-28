@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 
 from media_io import HIDDEN, executable, ffmpeg_error, output_file
 
@@ -52,7 +53,6 @@ def export(ffmpeg, source, destination, options, progress=None, duration=0):
         args = [executable(ffmpeg), "-nostdin", "-hide_banner", "-n", "-loglevel", "error",
                 "-progress", "pipe:1", "-nostats", "-i", str(source), *options, str(temp)]
         # Read both streams without filling a pipe if a corrupt input floods stderr.
-        import tempfile
         with tempfile.TemporaryFile() as log:
             with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=log, creationflags=HIDDEN) as proc:
                 for line in proc.stdout:

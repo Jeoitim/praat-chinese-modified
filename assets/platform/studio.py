@@ -1,4 +1,5 @@
 """Praat 影音工作台 · jeoitim. Based on Bei tools by 贝先明、向柠."""
+from datetime import datetime
 from pathlib import Path
 import platform
 from queue import Empty, Queue
@@ -67,12 +68,14 @@ class Studio(ct.CTk):
     def __init__(self, data, ffmpeg):
         super().__init__(fg_color=WHITE)
         self.title("影音工作台 · Praat 修改版")
-        self.geometry("940x660")
-        self.minsize(800, 605)
+        self.geometry("940x690")
+        self.minsize(810, 635)
         self.data, self.ffmpeg = data, ffmpeg
         self.busy = False
         self.events = Queue()
         self.page = None
+        self.audio_choices = None
+        self.last_recording = None
         self.protocol("WM_DELETE_WINDOW", self.close)
         side = ct.CTkFrame(self, width=184, fg_color="#F6F8FB", corner_radius=0)
         side.pack(side="left", fill="y")
@@ -104,6 +107,12 @@ class Studio(ct.CTk):
                         text_color=BLUE if key == name else DIM)
         self.page = self.pages[name](self)
         self.page.pack(fill="both", expand=True)
+
+    def open_saved(self):
+        path = self.last_recording
+        if path and not self.busy:
+            self.switch("播放与剪辑")
+            self.page.load_path(path)
 
     def run(self, work, done, failed):
         if self.busy:
@@ -167,6 +176,7 @@ class Capture(Page):
         super().__init__(app, "录制", "选择画面和声音来源，点击停止后保存。")
         self.stop = self.start = None
         self.font_file = None
+        self.destination = app.data
         self.devices = [{}, {}, {}]
         self.mode = ct.CTkSegmentedButton(self, values=list(MODES), command=self.select_mode,
                                            font=font(14, True), height=42, selected_color=BLUE,
@@ -192,10 +202,19 @@ class Capture(Page):
         self.font_button.pack(side="right", padx=(10, 0))
         self.mark = entry(self.mark_row, "留空不添加 · 右下角半透明黑体")
         self.mark.pack(fill="x", expand=True)
+        save = row(self)
+        label(save, "保存到", width=100).pack(side="left")
+        self.browse = button(save, "更改目录", self.change_dir, width=96)
+        self.browse.pack(side="right")
+        self.dir_name = label(save, "程序旁的 data 文件夹", color=DIM)
+        self.dir_name.pack(side="left", fill="x", expand=True)
         foot = ct.CTkFrame(self, fg_color=SOFT, corner_radius=15)
         foot.pack(side="bottom", fill="x", pady=(12, 4))
         self.action = button(foot, "开始录制", self.toggle, True)
         self.action.pack(side="right", padx=18)
+        self.open_file = button(foot, "打开成品", self.app.open_saved, width=96)
+        if self.app.last_recording:
+            self.open_file.pack(side="right")
         self.clock = label(foot, "00:00:00", 24, bold=True)
         self.clock.pack(anchor="w", padx=18, pady=(14, 0))
         self.status = label(foot, "准备就绪", 13, color=DIM)
@@ -204,6 +223,8 @@ class Capture(Page):
                           wraplength=520, justify="left")
         self.hint.pack(fill="x", pady=4)
         self.mode_changed("屏幕")
+        if app.audio_choices is not None:
+            self.populate(app.audio_choices, [])
 
     def select_mode(self, mode):
         self.mode_changed(mode)
@@ -218,6 +239,12 @@ class Capture(Page):
         box.set(values[0])
         for item in (self.mark, self.font_button):
             item.configure(state="disabled" if mode == "仅声音" else "normal")
+
+    def change_dir(self):
+        folder = filedialog.askdirectory(parent=self.app, initialdir=str(self.destination))
+        if folder:
+            self.destination = Path(folder)
+            self.dir_name.configure(text=folder if len(folder) < 36 else "…" + folder[-34:])
 
     def pick_font(self):
         path = filedialog.askopenfilename(parent=self.app, title="选择水印字体",
@@ -235,7 +262,6 @@ class Capture(Page):
         want_video = self.mode.get() == "摄像头" or sys.platform == "darwin"
 
         def scan():
-            import capture_system_or_process_audio as api
             choices = [{}, {}, {}]
             issues = []
             if want_video:
@@ -246,6 +272,7 @@ class Capture(Page):
                     issues.append("无法列出画面设备")
             for index, kind in [(1, "麦克风"), (2, "系统声音")]:
                 try:
+                    import capture_system_or_process_audio as api
                     choices[index] = recorder.audio_devices(api, index == 2)
                 except Exception:
                     pass
@@ -256,12 +283,7 @@ class Capture(Page):
         def update(result):
             self.mode.configure(state="normal")
             self.refresh_button.configure(state="normal")
-            self.devices, issues = result
-            self.mode_changed(self.mode.get())
-            for box, values in zip(self.boxes[1:], self.devices[1:]):
-                box.configure(values=[OFF, *values])
-                box.set(OFF)
-            self.hint.configure(text="，".join(issues) or "请选择要录制的设备。系统声音包括所选设备的通知声。")
+            self.populate(*result)
 
         def failure(message):
             self.mode.configure(state="normal")
@@ -269,6 +291,18 @@ class Capture(Page):
             self.hint.configure(text="设备列表读取失败。")
             self.error(message)
         self.app.run(scan, update, failure)
+
+    def populate(self, choices, issues):
+        old = [devices.get(box.get()) for box, devices in zip(self.boxes, self.devices)]
+        self.devices = self.app.audio_choices = choices
+        self.mode_changed(self.mode.get())
+        for box, values, prior in zip(self.boxes[1:], self.devices[1:], old[1:]):
+            box.configure(values=[OFF, *values])
+            # A refresh may change indexes. Only retain a stable device, never its old slot.
+            retained = next((label for label, device in values.items()
+                             if prior is not None and device.device_id == prior.device_id), OFF)
+            box.set(retained)
+        self.hint.configure(text="，".join(issues) or "请选择要录制的设备。系统声音包括所选设备的通知声。")
 
     def toggle(self):
         if self.stop is not None:
@@ -288,19 +322,15 @@ class Capture(Page):
         if not targets and not messagebox.askyesno("无声录像", "两个声音来源都已关闭。继续录制无声视频？", parent=self.app):
             return
         ext = ".wav" if mode == "audio" else ".mp4"
-        path = filedialog.asksaveasfilename(parent=self.app, title="保存录制",
-                                             initialdir=str(self.app.data), defaultextension=ext,
-                                             initialfile=time.strftime("录制-%Y%m%d-%H%M%S") + ext,
-                                             filetypes=[("录制文件", "*" + ext)])
-        if not path:
-            return
+        path = self.destination / (datetime.now().strftime("录制-%Y%m%d-%H%M%S-%f") + ext)
         text = self.mark.get()
+        self.open_file.pack_forget()
         self.stop = threading.Event()
         self.clock.configure(text="00:00:00")
         self.status.configure(text="正在打开所选设备…")
         self.action.configure(text="停止并保存", fg_color=RED, hover_color="#BD2440")
         self.hint.configure(text=Path(path).name)
-        for item in (*self.boxes, self.refresh_button, self.mark, self.mode, self.font_button):
+        for item in (*self.boxes, self.browse, self.refresh_button, self.mark, self.mode, self.font_button):
             item.configure(state="disabled")
 
         def notify(state):
@@ -331,14 +361,17 @@ class Capture(Page):
 
     def reset(self, path, error=None):
         self.stop = self.start = None
+        if path:
+            self.app.last_recording = path
+            self.open_file.pack(side="right")
         self.status.configure(text="已保存" if path else "未保存", text_color=DIM)
         self.action.configure(text="开始录制", fg_color=BLUE, hover_color="#164BAF", state="normal")
-        for item in (*self.boxes[1:], self.mode, self.refresh_button):
+        for item in (*self.boxes[1:], self.browse, self.mode, self.refresh_button):
             item.configure(state="normal")
         selected = self.boxes[0].get()
         self.mode_changed(self.mode.get())
         self.boxes[0].set(selected)
-        self.hint.configure(text=path or "请检查输入和保存位置。")
+        self.hint.configure(text=("已保存 · " + path.name) if path else "请检查输入和保存位置。")
         if error:
             self.error(error)
 

@@ -24,6 +24,7 @@ def copy_resources(target):
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, destination)
     assert len(list((target / "assets/legacy").glob("*.praat"))) == 81
+    assert (target / "assets/platform/media.praat").is_file()
 
 
 def main():
@@ -46,6 +47,7 @@ def main():
         info.update(CFBundleExecutable="PraatChineseModified", CFBundleName="Praat 修改版", CFBundleDisplayName="Praat 修改版",
                     CFBundleIdentifier="io.github.jeoitim.PraatChineseModified",
                     NSMicrophoneUsageDescription="录制和分析语音。",
+                    NSAudioCaptureUsageDescription="录制所选设备的系统声音。",
                     NSCameraUsageDescription="录制语音实验视频。",
                     CFBundleIconFile="PraatChineseModified.icns")
         iconset = ROOT / "build/modified.iconset"
@@ -56,6 +58,13 @@ def main():
                 subprocess.run(["sips", "-z", str(size*scale), str(size*scale), str(ROOT/"assets/icon.png"), "--out", str(iconset/name)],check=True)
         subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(resources/"PraatChineseModified.icns")],check=True)
         info_file.write_bytes(plistlib.dumps(info))
+        # Sign nested interpreter binaries and extension modules before the outer app.
+        for binary in (resources / "runtime").rglob("*"):
+            if binary.is_symlink() or not binary.is_file():
+                continue
+            if binary.suffix in (".so", ".dylib") or (binary.parent.name == "bin" and binary.name.startswith("python3")):
+                if subprocess.check_output(["file", "-b", binary]).startswith(b"Mach-O"):
+                    subprocess.run(["codesign", "--force", "--sign", "-", binary], check=True)
         # Resources and Info.plist must be final before signing.
         subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(args.destination)],check=True)
     else:

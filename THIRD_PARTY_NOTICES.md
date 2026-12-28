@@ -4,7 +4,7 @@
 - 中文汉化及自定义内容：贝先明、向柠，来自公众号“实验语音学与praat软件”提供的源码和安装包（本次最新参考安装包为汉化修改版 6.1，早期移植曾参考 5.2）；保留每个脚本的原署名。http://blog.sina.com.cn/xianmingbei
 - 中文词典和现代 Windows 控件绘制：KasumiKitsune/praat-simplified-chinese 及其贡献者；初始移植参考 master 2b70d22c6da8b750049ec81cd58e41184692205b，modern 39c8cf719f14264ede85465ec977cdb7bbc9f711. https://github.com/KasumiKitsune/praat-simplified-chinese
 
-本项目按 Praat 的 GPL-3.0-or-later 条款分发。第三方外部库的许可保留在各原目录中；视频及音量辅助程序保留原安装包内容，不修改二进制。
+本项目按 Praat 的 GPL-3.0-or-later 条款分发。第三方外部库的许可保留在各原目录中；Windows 包沿用参考安装包中的 FFmpeg 命令行程序。
 
 参考源码标记为 7.0beta，未提供安装版 H 测量命令的源码。本项目按脚本使用的输出格式用 v7.0.02 的 Pitch/Formant API 补齐；9 个基频点含选区两端（与提供的 PitchEditor 测量脚本一致），10 点共振峰含选区两端。数值使用当前版本的分析算法，可能与旧版不同。
 
@@ -26,11 +26,14 @@ Doulos SIL 4.110 字体：SIL International，按 SIL Open Font License 1.1 原�
 
 新增 dl（绝对时长 T 值平均）、do（音韵条件检索）、dr（字符提取）、ds（字频）及词频脚本，更新 14 份原脚本与配套资料。by、bz 在 6.0 包中仍缺失，沿用明确标注的补充实现。
 
-跨平台路径、PNG/PDF 导出、文件操作、外部工具适配由 jeoitim 修改。录像改为按设定时长录制；设备后端使用 FFmpeg 的 DirectShow/gdigrab、AVFoundation、X11/V4L2/PulseAudio。Wayland 原生屏幕捕获及 macOS 系统音频回环不伪装为通用功能，需要系统录屏或相应音频设备。
+跨平台路径、PNG/PDF、文件操作、外部工具与影音工作台由 jeoitim 实现。原录屏、摄像头、播放、截取、转码、音轨和音量脚本源自贝先明。保留贝先明、向柠的汉化与自定义内容署名，来源为公众号“实验语音学与praat软件”提供的源码和安装包。扬声器录制和分词功能按原有用途重新实现，未分发原 PyInstaller 程序。分词结果可能与原工具不同。
 
-原包的独立 Windows 分词/词性/词云工具保留于 Windows 辅助工具中。跨平台版本按原工作流重新实现，依赖用户安装的 jieba（MIT）、wordcloud（MIT）、Pillow（HPND）；这些库不随本项目内置。分词结果可能与原工具版本不同。
+### 便携组件
 
-检查中修复 cd/cg/d/v 原脚本的控制结构问题、ax 的重复计数及 dr/ds 对带空格文件名的输出定位问题。两项缺失的 Table 命令改用标准 log10 / hertzToBark 公式，不声称复刻未提供的原生实现源码。
+- [CPython](https://www.python.org/) 3.14.10 由 [python-build-standalone](https://github.com/astral-sh/python-build-standalone) 提供，含 Tcl/Tk。版本和平台选择见 tools/bundle_runtime.py。保留随发行包提供的解释器许可证、库元数据和许可文件。
+- [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter) 5.2.2、[capture-system-or-process-audio](https://pypi.org/project/capture-system-or-process-audio/1.4.2/) 1.4.2（MIT OR Apache-2.0）及 Windows pycaw、comtypes 用于界面与设备操作。
+- [ffpyplayer](https://github.com/matham/ffpyplayer) 4.5.4 用于窗口内播放。其项目说明指出 Windows 和 Linux wheel 包括启用 GPL 选项的 FFmpeg 二进制。Windows 另使用参考包所附 FFmpeg f614390ecc。正式再分发前需核对对应源码和构建选项的提供方式。
+- jieba、wordcloud、NumPy、Pillow、Matplotlib 用于词频统计与词云。全部直接及间接依赖版本、平台标记和下载哈希见 [锁文件](https://github.com/Jeoitim/praat-chinese-modified/blob/jeoitim-modified/tools/runtime/requirements.txt)。包内第三方许可位于 runtime 下的解释器目录和各库的 dist-info 目录。
 
 ## Whisper / ggml 编译兼容补丁
 

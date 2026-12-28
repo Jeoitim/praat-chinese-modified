@@ -119,6 +119,9 @@ class Editor(Page):
         path = filedialog.askopenfilename(parent=self.app, title="选择音频或视频")
         if not path:
             return
+        self.load_path(path)
+
+    def load_path(self, path):
         self.leave()
         self.app.run(lambda: jobs.inspect(self.app.ffmpeg, path), lambda info: self.loaded(path, info), self.error)
 
@@ -203,8 +206,8 @@ class Editor(Page):
             self.begin(self.timeline.start, self.timeline.end)
 
     def begin(self, position, limit):
-        from ffpyplayer.player import MediaPlayer
         try:
+            from ffpyplayer.player import MediaPlayer
             if self.player is None:
                 self.player = MediaPlayer(str(self.path), ff_opts={"paused": True, "out_fmt": "rgb24"})
                 if self.info.video:
@@ -371,4 +374,15 @@ class Batch(Page):
                 progress(1)
             return success
 
-        self.app.run(work, lambda count: self.total.configure(text=f"成功 {count} / {len(self.paths)}"), self.error)
+        self.operation.configure(state="disabled")
+        self.extension.configure(state="disabled")
+
+        def complete(count):
+            self.operation.configure(state="normal")
+            self.extension.configure(state="normal" if op == "转换格式" else "disabled")
+            self.total.configure(text=f"成功 {count} / {len(self.paths)}")
+
+        def failed(message):
+            complete(0)
+            self.error(message)
+        self.app.run(work, complete, failed)

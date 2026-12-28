@@ -14,7 +14,20 @@ def publish(source, destination):
     if os.name == "nt":
         os.rename(source, destination)
     else:
-        os.link(source, destination)
+        try:
+            os.link(source, destination)
+        except FileExistsError:
+            raise
+        except OSError:
+            # Volumes without hard links still require exclusive creation.
+            with destination.open("xb") as out:
+                try:
+                    with source.open("rb") as original:
+                        shutil.copyfileobj(original, out)
+                    out.flush()
+                except OSError:
+                    destination.unlink(missing_ok=True)
+                    raise
         source.unlink()
 
 

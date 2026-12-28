@@ -31,11 +31,13 @@ git pull --ff-only origin jeoitim-modified
 
 ### 3.2 构建并检查完整目录
 
+打包使用 uv 0.13.7 生成便携 CPython 3.14.10 与带哈希的锁定依赖。使用新输出目录，避免混入旧版程序和用户数据。
+
 ```powershell
 .\build-windows.ps1
 ```
 
-关闭占用同一路径的程序后再构建。检查 `dist/PraatChineseModified-7.0.03-jeoitim.2`，至少应包含：
+关闭占用同一路径的程序后再构建。检查 `dist/PraatChineseModified-7.0.03-jeoitim.3`，至少应包含：
 
 ```text
 PraatChineseModified.exe
@@ -47,8 +49,8 @@ assets/
   docs/
   icon.png
 ffmpeg.exe
-ffplay.exe
-音量辅助程序
+runtime/x64/python/
+runtime/x64/packages/
 README.md
 THIRD_PARTY_NOTICES.md
 gpl-3.0.txt
@@ -74,7 +76,7 @@ New-Item -ItemType Directory -Path $releaseFolder -Force | Out-Null
 
 $runtimeZip = Join-Path $releaseFolder "PraatChineseModified-$releaseTag-Windows-x64.zip"
 $sourceZip = Join-Path $releaseFolder "PraatChineseModified-$releaseTag-source.zip"
-Compress-Archive -LiteralPath 'dist/PraatChineseModified-7.0.03-jeoitim.2' -DestinationPath $runtimeZip
+Compress-Archive -LiteralPath 'dist/PraatChineseModified-7.0.03-jeoitim.3' -DestinationPath $runtimeZip
 git archive --format=zip --prefix=PraatChineseModified-source/ "--output=$sourceZip" $releaseTag
 
 $checksumFile = Join-Path $releaseFolder 'SHA256SUMS.txt'

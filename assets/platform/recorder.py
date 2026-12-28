@@ -103,7 +103,7 @@ def video_input(system, source, camera, env):
 
 def system_font():
     fonts = [Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / name
-             for name in ("msyh.ttc", "simhei.ttf", "msyh.ttf")]
+             for name in ("simhei.ttf", "msyh.ttc", "msyh.ttf")]
     fonts += [Path("/System/Library/Fonts/PingFang.ttc"),
               Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")]
     for font in fonts:
@@ -203,20 +203,32 @@ class Video:
             self.reader.join(timeout=2)
 
 
-def mux(ffmpeg, folder, destination, video, audio_start, audio_length):
+def estimated_rate(samples, elapsed):
+    # A PCM block has no absolute PTS. Only compensate small sustained differences
+    # observed over a long window, not short read/queue jitter or missing devices.
+    if elapsed < 60 or abs(samples / RATE - elapsed) < 0.03:
+        return RATE
+    measured = samples / elapsed
+    if abs(measured / RATE - 1) > 0.001:
+        raise ValueError("声音采集时间发生跳变，已保留分轨。")
+    return round(measured)
+
+
+def mux(ffmpeg, folder, destination, video, audio_start, samples, elapsed):
     if video.process.returncode or not video.frames:
         raise ValueError("视频为空或未能正常收尾，请检查录制权限。")
     duration = video.frames / FPS
     args = [ffmpeg, "-nostdin", "-v", "error", "-n", "-i", "video.mkv"]
     if audio_start is not None:
         offset = (video.origin or video.started) - audio_start
-        available = audio_length - offset
+        rate = estimated_rate(samples, elapsed)
+        available = samples / rate - offset
         if available < duration - 0.5 or available <= 0:
             raise ValueError("声音和画面时长不一致，已保留分轨。")
         align = (f"atrim=start={offset},asetpts=PTS-STARTPTS" if offset >= 0
                  else f"adelay={round(-offset * 1000)}:all=1")
         args += ["-i", "audio.wav", "-map", "0:v", "-map", "1:a", "-af",
-                 f"{align},apad,atrim=duration={duration}", "-c:a", "aac", "-b:a", "192k"]
+                 f"asetrate={rate},aresample={RATE},{align},apad,atrim=duration={duration}", "-c:a", "aac", "-b:a", "192k"]
     args += ["-c:v", "copy", "-movflags", "+faststart", str(destination)]
     p = subprocess.run(args, cwd=folder, capture_output=True, creationflags=HIDDEN)
     if p.returncode:
@@ -233,13 +245,19 @@ def record(data, ffmpeg, output, source, camera, targets, text, font, stop, noti
         raise ValueError("请选择正确的文件扩展名。")
     if source != "audio":
         ffmpeg = executable(ffmpeg)
-    if targets and api is None:
-        import capture_system_or_process_audio as api
+    if api is None:
+        if camera and camera not in cameras(ffmpeg, platform.system()):
+            raise ValueError("画面设备已更改，请刷新后重新选择。")
+        if targets:
+            import capture_system_or_process_audio as api
     with output_file(output) as partial:
         folder = Path(tempfile.mkdtemp(prefix="record-", dir=data / ".tmp"))
         video = audio_start = None
         samples = 0
+        elapsed = 0
         try:
+            if any(shutil.disk_usage(p).free < 16 * 1024 * 1024 for p in (folder, output.parent)):
+                raise ValueError("临时目录或输出目录空间不足。")
             if source != "audio":
                 video_args = [ffmpeg, "-hide_banner", "-v", "error", "-stdin", "-n",
                               "-progress", "pipe:1", "-stats_period", "0.1",
@@ -261,9 +279,11 @@ def record(data, ffmpeg, output, source, camera, targets, text, font, stop, noti
                 ready = False
 
                 def progress(count, now):
-                    nonlocal audio_start, samples, ready
+                    nonlocal audio_start, samples, ready, elapsed
                     if count and audio_start is None:
                         audio_start = now - count / RATE
+                    if count:
+                        elapsed = now - audio_start
                     samples = count
                     if video:
                         video.check()
@@ -280,7 +300,7 @@ def record(data, ffmpeg, output, source, camera, targets, text, font, stop, noti
             if targets and not samples:
                 raise ValueError("未收到声音，请检查设备后重试。")
             if video:
-                mux(ffmpeg, folder, partial, video, audio_start, samples / RATE)
+                mux(ffmpeg, folder, partial, video, audio_start, samples, elapsed)
             else:
                 shutil.copyfile(folder / "audio.wav", partial)
         except Exception as error:

@@ -75,6 +75,14 @@ class RecorderTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             rec.open_audio(None, [target("duplicate")] * 2)
 
+    def test_drift(self):
+        for ppm in (-100, 0, 100):
+            samples = round(1800 * rec.RATE * (1 + ppm / 1e6))
+            rate = rec.estimated_rate(samples, 1800)
+            self.assertAlmostEqual(samples / rate, 1800, delta=0.04)
+        with self.assertRaises(ValueError):
+            rec.estimated_rate(1780 * rec.RATE, 1800)
+
     def test_record(self):
         with tempfile.TemporaryDirectory(prefix="混录 & ") as name:
             data = Path(name)
@@ -86,16 +94,31 @@ class RecorderTests(unittest.TestCase):
                     states = []
                     video = mode != "audio"
                     out = data / (mode + str(len(sources)) + (".mp4" if video else ".wav"))
-                    api = FakeStream(stop, 75, video)
+                    api = FakeStream(stop, 300 if video else 75, video)
+
+                    def notify(state):
+                        states.append(state)
+                        if video and state == "recording":
+                            # Simulate clicking Stop after the first video progress, not
+                            # while FFmpeg is still starting on a busy CI runner.
+                            api.blocks = api.count + 75
                     text = "汉字 : % ' &" if rec.system_font() and video else ""
                     rec.record(data, FF, out, mode, None, list(map(target, sources)), text,
-                               None, stop, states.append, api=api, inputs=synthetic)
+                               None, stop, notify, api=api, inputs=synthetic)
                     self.assertTrue(api.closed)
                     self.assertEqual(states, ["recording", "saving"])
                     if video:
                         raw = subprocess.check_output([FF, "-v", "error", "-i", str(out), "-map",
                                                        "0:a", "-f", "s16le", "-"], timeout=10)
                         self.assertGreater(len(raw), 48000 * 4)
+                        for window in (raw[4800:52800], raw[-52800:-4800]):
+                            pairs = list(struct.iter_unpack("<hh", window))
+                            for channel, hz in enumerate((440, 880)):
+                                energy = sum(pair[channel] * math.sin(i * hz * math.tau / rec.RATE)
+                                             for i, pair in enumerate(pairs))
+                                quadrature = sum(pair[channel] * math.cos(i * hz * math.tau / rec.RATE)
+                                                 for i, pair in enumerate(pairs))
+                                self.assertGreater(math.hypot(energy, quadrature) / len(pairs), 500)
                     else:
                         with wave.open(str(out)) as wav:
                             self.assertEqual(wav.getnframes(), 72000)

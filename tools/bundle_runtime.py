@@ -1,5 +1,6 @@
 """Build a relocatable, offline Python tree per target using uv (not the user's venv)."""
 import argparse
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -29,14 +30,20 @@ def bundle(platform, resources):
                             "--no-bin", "--no-registry"], check=True)
             shutil.copytree(stage / "interpreters" / key, folder / "python", symlinks=True,
                             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            env = os.environ.copy()
+            if platform == "macos":
+                # Both CSPA wheels use the macosx_14_0 tag.
+                env["MACOSX_DEPLOYMENT_TARGET"] = "14.0"
             subprocess.run(["uv", "pip", "install", "--target", folder / "packages",
                             "--python-version", VERSION, "--python-platform", triple,
-                            "--link-mode", "copy", "--require-hashes", "-r", LOCK], check=True)
+                            "--link-mode", "copy", "--require-hashes", "-r", LOCK], check=True, env=env)
             # Do not ship console scripts with host-specific interpreter paths.
+            (folder / "packages" / ".lock").unlink(missing_ok=True)
             for name in ("bin", "Scripts"):
                 commands = folder / "packages" / name
                 if commands.is_dir():
                     shutil.rmtree(commands)
+        shutil.copyfile(LOCK, stage / "runtime/requirements.txt")
         (stage / "runtime").rename(target)
 
 

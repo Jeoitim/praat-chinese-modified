@@ -567,7 +567,7 @@
     ],
     "adaptation": "platform adapter",
     "dependencies": [
-      "Python 3",
+      "bundled CPython 3.14.10",
       "desktop applications"
     ],
     "requires_interaction": false,
@@ -1051,9 +1051,9 @@
     ],
     "adaptation": "platform adapter",
     "dependencies": [
-      "Python 3",
+      "bundled CPython 3.14.10",
       "jieba",
-      "optional wordcloud/Pillow and Chinese font"
+      "bundled wordcloud/Pillow and a local Chinese font"
     ],
     "requires_interaction": true,
     "control_structure_checked": true,

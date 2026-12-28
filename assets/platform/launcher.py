@@ -9,7 +9,6 @@ import warnings
 import time
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
 DLL_DIRS = []
 
 
@@ -30,8 +29,10 @@ def configure(data):
         if os.name == "nt":
             for folder in (packages / "share/ffpyplayer").glob("*/bin"):
                 DLL_DIRS.append(os.add_dll_directory(str(folder)))
+    if sys.platform == "darwin":
+        os.environ["PATH"] = os.environ.get("PATH", "") + ":/opt/homebrew/bin:/usr/local/bin"
     sys.path.insert(0, str(HERE))
-    warnings.filterwarnings("ignore", category=SyntaxWarning, module="jieba")
+    warnings.filterwarnings("ignore", message=r".*invalid escape sequence.*", category=SyntaxWarning)
     warnings.filterwarnings("ignore", message="pkg_resources is deprecated", module="jieba")
     return data
 
@@ -79,7 +80,7 @@ def main(operation, directory, *args):
         window.update_idletasks()
         if len(args) > 1:
             Path(args[1]).touch()
-        window.after_idle(window.page.refresh)
+        window.page.refresh()
         window.mainloop()
     elif operation == "check":
         customtkinter = load_ui(data)
@@ -90,8 +91,7 @@ def main(operation, directory, *args):
         print(sys.version, customtkinter.__version__)
     elif operation == "words":
         import word_tools
-        sys.argv = [operation, *args]
-        word_tools.main()
+        word_tools.export(*args)
     elif operation in ("application", "volume"):
         import platform_tools
         getattr(platform_tools, operation)(*args)
