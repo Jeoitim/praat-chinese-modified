@@ -20,7 +20,7 @@
 
 ## 2. Windows
 
-准备 MinGW-w64 GCC、`mingw32-make` 与 Git for Windows，然后在项目目录运行：
+准备 MinGW-w64 GCC、`mingw32-make` 与 Git for Windows。先在 Linux x64 或 WSL 中从项目目录执行 `python3 tools/build_media_cli.py windows x64`。这一步使用 Python 3、curl、tar、xz、make、pkg-config 和本机构建工具，脚本下载并校验 LLVM-MinGW 与 SDL2 开发包。Windows 打包读取 build/media/windows/x64。然后在 PowerShell 中运行以下命令。
 
 ```powershell
 .\build-windows.ps1
@@ -37,14 +37,14 @@ Debian / Ubuntu 的依赖示例：
 ```bash
 sudo apt-get update
 sudo apt-get install build-essential pkg-config python3 libgtk-3-dev \
-  libasound2-dev libpulse-dev libjack-jackd2-dev libfontconfig1-dev xdg-utils
+  libasound2-dev libpulse-dev libjack-jackd2-dev libfontconfig1-dev xdg-utils patchelf nasm curl libxcb1-dev libxcb-shm0-dev libxcb-shape0-dev libxcb-xfixes0-dev zlib1g-dev
 bash build-linux.sh
 ```
 
 Arch Linux 的依赖示例：
 
 ```bash
-sudo pacman -Syu --needed base-devel pkgconf python gtk3 alsa-lib libpulse jack2 fontconfig xdg-utils
+sudo pacman -Syu --needed base-devel pkgconf python gtk3 alsa-lib libpulse jack2 fontconfig xdg-utils patchelf nasm curl libxcb zlib
 bash build-linux.sh
 ```
 
@@ -54,7 +54,7 @@ bash build-linux.sh
 
 ## 4. macOS
 
-准备支持当前 Praat 源码的 Xcode、命令行工具与 Python 3。打包时将分别构建两种架构的 FFmpeg 命令行前端。
+准备支持当前 Praat 源码的 Xcode、命令行工具、Python 3、pkg-config 与 nasm。打包时将分别构建两种架构的 FFmpeg 库和命令行工具。
 
 ```bash
 xcode-select -p
@@ -97,9 +97,9 @@ PRAAT_MAC_ARCHS=arm64 JOBS=4 bash build-macos.sh
 | 只录系统声音 | 仅声音 | 关闭 | 选择扬声器或耳机 |
 | 线路输入 | 仅声音 | 选择实际线路输入 | 关闭 |
 
-点击“开始录制”后，计时旁的电平表显示写入声音的混合峰值（dBFS）。接近 0 dBFS 时会亮红，显示“静音”表示信号低于电平表的显示范围。只录画面时显示“未启用”。录屏和摄像头模式在开始录制后显示实时缩略图，取自加好水印的画面，每秒更新约 5 次。停止后清空预览，仅声音模式隐藏预览。录制整个桌面时，工作台如在屏幕上也会出现在成品中。点击“停止并保存”并等待完成，无需预设时长。默认写入 data，可更改目录。录制视频在 data/.tmp 暂存 MKV 和声音分轨，结束后封装 MP4。以 25 帧/秒的画面为准，根据两路首批数据到达时间估算起点差。声音提前时裁去开头，延后时补静音，末尾按画面长度裁剪或补静音。设备内部延迟仍可能影响口型同步。声音为 48 kHz 双声道 16 位 PCM，每小时约 691 MB，另需视频和成品空间。WAV 临近 4 GB 时会停止并提示。异常时按提示检查临时分轨，其中可能含有个人音视频，请妥善保管或自行清理。无预设水印文字，开启后使用本机中文黑体或所选字体。
+点击“开始录制”后，计时旁的电平表显示写入声音的混合峰值（dBFS）。接近 0 dBFS 时会亮红，显示“静音”表示信号低于电平表的显示范围。只录画面时显示“未启用”。录屏和摄像头模式在开始录制后显示实时缩略图，取自加好水印的画面，每秒更新约 5 次。停止后清空预览，仅声音模式隐藏预览。录制整个桌面时，工作台如在屏幕上也会出现在成品中。点击“停止并保存”并等待完成，无需预设时长。默认写入 data，可更改目录。录制视频在 data/.tmp 暂存 MKV 和声音分轨，结束后封装 MP4。以 25 帧/秒的画面为准，带声音录像先等待 100 毫秒的声音数据，再启动画面采集。按音频样本数与读取时刻估算声音起点，使用视频输入的首帧时间戳对齐。等所选输入均有数据并且时间重叠后才显示“正在录制”。声音提前时裁去开头，延后时补静音，末尾按画面长度裁剪或补静音。设备内部延迟仍可能影响口型同步。声音为 48 kHz 双声道 16 位 PCM，每小时约 691 MB，另需视频和成品空间。WAV 临近 4 GB 时会停止并提示。异常时按提示检查临时分轨，其中可能含有个人音视频，请妥善保管或自行清理。无预设水印文字，开启后使用本机中文黑体或所选字体。
 
-- Windows 从内置 ffpyplayer 获取 FFmpeg 命令行程序，使用 FFmpeg gdigrab、DirectShow 与 WASAPI 共享回环。录制所选播放端点的声音，独占模式及受保护内容可能无法获取。没有“立体声混音”时仍可选择播放设备。“线路输入”是否能接收扬声器声音取决于布线与驱动。
+- Windows 使用随包 FFmpeg 的 gdigrab、DirectShow 与 WASAPI 共享回环。录制所选播放端点的声音，独占模式及受保护内容可能无法获取。没有“立体声混音”时仍可选择播放设备。“线路输入”是否能接收扬声器声音取决于布线与驱动。
 - Linux 使用 X11、V4L2 和 PipeWire 或 PulseAudio。原生 Wayland 屏幕录制尚未支持。系统音量需要 pactl，设置界面可使用 pavucontrol。音频库的 Linux x64 wheel 要求 glibc 2.28 或更高版本。
 - macOS 使用 AVFoundation，需确认屏幕或摄像头索引对应的设备。音频组件的二进制包要求 macOS 14 或更高版本，具体后端还受系统版本与授权限制。允许实际采集程序使用相应的屏幕、摄像头和麦克风权限。通用包分别装配 Apple Silicon 与 Intel 运行时。
 - Linux 和 macOS 完整包内置 FFmpeg，视频输出使用 libx264、AAC，文字水印使用 drawtext。系统声音与设备选择受本机驱动和权限限制。没有可用来源时请检查权限和共享模式，勿将另一支麦克风当作回环。
@@ -116,13 +116,13 @@ PRAAT_MAC_ARCHS=arm64 JOBS=4 bash build-macos.sh
 
 版本由 tools/bundle_runtime.py 固定为 CPython 3.14.10，依赖与哈希清单见 tools/runtime。升级依赖后按 requirements.txt 开头的命令重新生成锁文件并验证各目标。运行时由构建脚本生成，不提交本机环境。
 
-#### Linux 与 macOS 的 FFmpeg 依赖
+#### 三平台共享的 FFmpeg 构建
 
-完整包中的播放、录制、静帧预览、合成和转码共用 ffpyplayer 4.5.4 提供的 FFmpeg 6.0 动态库。Linux 和 macOS 的 wheel 不含命令行程序，打包脚本只编译 FFmpeg 官方的 fftools 前端。打包时会下载并校验源码，也可以将环境变量 PRAAT_FFMPEG_ARCHIVE 指向本机的 ffmpeg-6.0.tar.xz，校验规则相同。运行时无需联网。
+工作台、ffpyplayer 4.5.4 和命令行工具使用同一套 FFmpeg 6.1.7 库。构建使用 tools/runtime/media-sources.txt 校验源码，tools/build_media.sh 统一配置编码器、滤镜与设备后端，tools/build_media_cli.py 负责安装和重定位。运行无需联网。更新版本或编译选项后重新构建相应架构的 build/media 目录。
 
-Praat 按当前进程架构优先查找运行时目录下的 bin/ffmpeg（如 runtime/x64/bin/ffmpeg）。Linux 前端通过相对 RPATH 加载 packages/ffpyplayer.libs 中带哈希的共享库及其间接依赖。macOS 分别生成 arm64 和 x64 前端，改写动态库引用到相对路径后签名。构建检查用空 PATH 编码合成音视频，回归测试从 Praat 读取实际使用的程序路径。
+Linux 和 macOS 的完整包在运行时目录使用 bin/ffmpeg。Linux 通过相对 RPATH 加载 packages/ffpyplayer.libs 中的库。macOS 分别生成 arm64 和 x64 工具并改写动态库引用，重签名后打包。Windows 从 packages/share/ffpyplayer/ffmpeg/bin 加载工具及 DLL。原 wheel 的 FFmpeg 二进制和专用编解码依赖均在打包阶段替换或移除。各系统仍需提供桌面、驱动、系统框架和基础运行库。
 
-用随包 Python 运行 tests/chinese/probe_media_runtime.py 可检查输入后端、编码器、滤镜与库许可，不会打开设备。升级时应同步核对 tools/build_media_cli.py 中的源码校验值和八个库的版本，并在目标平台复测设备权限与采集。当前 Linux 和 macOS 依赖含不可再分发的 FFmpeg 构建，仅供本地验证，详见[第三方组件说明](../THIRD_PARTY_NOTICES.md)。
+用随包 Python 运行 tests/chinese/probe_media_runtime.py 可检查输入后端、编码器、滤镜和许可，不会打开设备。tests/chinese/test_recorder.py 用同一时间点的闪光和声音脉冲检查输出同步。升级 ffpyplayer 时应核对八个库的 ABI，再验证各平台输入、播放与合成。许可和源码见[第三方组件说明](../THIRD_PARTY_NOTICES.md)。
 
 ## 7. 验证与贡献
 

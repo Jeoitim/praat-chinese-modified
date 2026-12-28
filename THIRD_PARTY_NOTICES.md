@@ -32,8 +32,9 @@ Doulos SIL 4.110 字体：SIL International，按 SIL Open Font License 1.1 原�
 
 - [CPython](https://www.python.org/) 3.14.10 由 [python-build-standalone](https://github.com/astral-sh/python-build-standalone) 提供，含 Tcl/Tk。版本和平台选择见 tools/bundle_runtime.py。保留随发行包提供的解释器许可证、库元数据和许可文件。
 - [CustomTkinter](https://github.com/TomSchimansky/CustomTkinter) 5.2.2、[capture-system-or-process-audio](https://pypi.org/project/capture-system-or-process-audio/1.4.2/) 1.4.2（MIT OR Apache-2.0）及 Windows pycaw、comtypes 用于界面与设备操作。
-- [ffpyplayer](https://github.com/matham/ffpyplayer) 4.5.4 用于窗口内播放。其项目说明指出 Windows 和 Linux wheel 包括启用 GPL 选项的 FFmpeg 二进制。Windows 发行包复用其附带的 FFmpeg 6.0（Gyan full build）命令行工具与动态库。Linux 和 macOS 的本地构建从 [FFmpeg 6.0 源码](https://ffmpeg.org/releases/ffmpeg-6.0.tar.xz) 编译命令行前端，与播放器共用 wheel 内的动态库。源码校验值和编译参数见 tools/build_media_cli.py。
-- **分发限制**。当前 Linux x64 和 macOS 两种架构的 ffpyplayer 4.5.4 wheel 内，FFmpeg 库标记为 `nonfree and unredistributable`。依据 [FFmpeg 6.0 许可说明](https://ffmpeg.org/doxygen/6.0/md_LICENSE.html)，这些构建仅供本地验证，不可直接再分发。该限制来自播放器已有的动态库。公开发行前需要为播放器与命令行工具换用可再分发的兼容构建，并核对对应源码、许可和构建选项。
+- [ffpyplayer](https://github.com/matham/ffpyplayer) 4.5.4 用于窗口内播放。保留其 Python 扩展和许可，替换 wheel 自带的 FFmpeg 库与工具。Windows、Linux 和 macOS 分别从同一份 [FFmpeg 6.1.7 源码](https://ffmpeg.org/releases/ffmpeg-6.1.7.tar.xz) 构建，播放器与命令行工具共用八个动态库。为兼容扩展，部分文件名沿用 wheel 的 ABI 名称。实际版本以包内 ffmpeg -version 为准。
+- 影音构建启用 GPL 与 x264，未启用 nonfree、FDK AAC 或 OpenSSL。FFmpeg 库报告 GPL 第 2 版或更高版本。AAC 使用内置编码器，MP3 使用 LAME，文字水印使用 FreeType 和 HarfBuzz，播放使用 SDL2。包含 FreeType 项目的软件，版权归 The FreeType Project 所有（www.freetype.org）。许可文本与来源清单位于 runtime 各架构的 media-licenses 和包元数据中。
+- 对应源码与构建脚本随同版本发行附件 `PraatChineseModified-media-sources.zip` 提供。主程序源码包另含打包脚本、锁文件和 CI 配置。再次分发时应保留版权与许可声明并提供对应源码，参见 [FFmpeg 许可说明](https://ffmpeg.org/legal.html)。编解码器的专利许可还需结合使用地区和用途评估。
 - jieba、wordcloud、NumPy、Pillow、Matplotlib 用于词频统计与词云。全部直接及间接依赖版本、平台标记和下载哈希见 [锁文件](https://github.com/Jeoitim/praat-chinese-modified/blob/jeoitim-modified/tools/runtime/requirements.txt)。包内第三方许可位于 runtime 下的解释器目录和各库的 dist-info 目录。
 
 ## Whisper / ggml 编译兼容补丁

@@ -31,7 +31,7 @@ git pull --ff-only origin jeoitim-modified
 
 ### 3.2 构建并检查完整目录
 
-打包使用 uv 0.13.7 生成便携 CPython 3.14.10 与带哈希的锁定依赖。使用新输出目录，避免混入旧版程序和用户数据。
+打包使用 uv 0.13.7 生成便携 CPython 3.14.10 与带哈希的锁定依赖。使用新输出目录，避免混入旧版程序和用户数据。首次构建或更新影音依赖时，先在 Linux x64 或 WSL 中执行 `python3 tools/build_media_cli.py windows x64`。
 
 ```powershell
 .\build-windows.ps1
@@ -59,7 +59,7 @@ gpl-3.0.txt
 
 在一个新的目录解压测试，检查中文界面、增强菜单、声音编辑器、播放器、手册、关于页、结果输出和中文路径。还应使用自己的实际音频素材复核常用脚本。对外发布仅提供已完成相应验证的平台包，并记录设备功能的实际测试范围。
 
-当前 Linux 与 macOS 本地包中的 FFmpeg 库标记为不可再分发。公开发行前须更换兼容的可再分发库，同时检查播放器与命令行工具的依赖，详见[第三方组件说明](../THIRD_PARTY_NOTICES.md)。
+运行 tests/chinese/probe_media_runtime.py 核对完整包的输入格式、滤镜、编码器和 GPL 标记。检查发行附件含对应版本的影音源码及构建脚本，详见[第三方组件说明](../THIRD_PARTY_NOTICES.md)。
 
 ### 3.3 创建附注 tag 与附件
 
@@ -67,10 +67,10 @@ gpl-3.0.txt
 
 使用自动发布流程时，不需要再执行下面的手动打包与创建草稿步骤。以下命令作为本地构建和手动发布的备用方式。
 
-下面示例使用 v7.0.03-jeoitim.2。若它已经存在，应选择下一修订号。
+下面示例使用 v7.0.03-jeoitim.3。若它已经存在，应选择下一修订号。
 
 ```powershell
-$releaseTag = 'v7.0.03-jeoitim.2'
+$releaseTag = 'v7.0.03-jeoitim.3'
 git tag -a $releaseTag -m "Praat 修改版 $releaseTag"
 git push origin $releaseTag
 
@@ -82,8 +82,10 @@ $sourceZip = Join-Path $releaseFolder "PraatChineseModified-$releaseTag-source.z
 Compress-Archive -LiteralPath 'dist/PraatChineseModified-7.0.03-jeoitim.3' -DestinationPath $runtimeZip
 git archive --format=zip --prefix=PraatChineseModified-source/ "--output=$sourceZip" $releaseTag
 
+$mediaZip = Join-Path $releaseFolder 'PraatChineseModified-media-sources.zip'
+python tools/build_media_cli.py sources $mediaZip
 $checksumFile = Join-Path $releaseFolder 'SHA256SUMS.txt'
-$checksumLines = Get-FileHash -LiteralPath $runtimeZip,$sourceZip -Algorithm SHA256 |
+$checksumLines = Get-FileHash -LiteralPath $runtimeZip,$sourceZip,$mediaZip -Algorithm SHA256 |
     ForEach-Object { $_.Hash.ToLowerInvariant() + '  ' + [System.IO.Path]::GetFileName($_.Path) }
 [System.IO.File]::WriteAllText($checksumFile, ($checksumLines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
 ```
@@ -92,15 +94,15 @@ $checksumLines = Get-FileHash -LiteralPath $runtimeZip,$sourceZip -Algorithm SHA
 
 ### 3.4 先创建草稿 Release
 
-编辑 `docs/release-notes-v7.0.03-jeoitim.2.md`，确认内容与实际验证范围一致。然后执行：
+编辑 `docs/release-notes-v7.0.03-jeoitim.3.md`，确认内容与实际验证范围一致。然后执行：
 
 ```powershell
-gh release create $releaseTag $runtimeZip $sourceZip $checksumFile `
+gh release create $releaseTag $runtimeZip $sourceZip $mediaZip $checksumFile `
   --repo Jeoitim/praat-chinese-modified `
   --verify-tag `
   --draft `
   --title "Praat 修改版 $releaseTag" `
-  --notes-file docs/release-notes-v7.0.03-jeoitim.2.md
+  --notes-file docs/release-notes-v7.0.03-jeoitim.3.md
 ```
 
 候选版在创建时再加 `--prerelease`。`--verify-tag` 要求 tag 已在远程存在，防止 CLI 自动在默认分支创建另一个 tag。
