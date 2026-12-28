@@ -11,7 +11,7 @@ form 分词与词频统计
         button 按词频排列
         button 按词性排列
     boolean word_cloud 0
-    comment 自动分词需要 Python 3 与 jieba；词云另需 wordcloud、Pillow 和支持中文的字体。
+    comment 分词和词云组件已内置。生成词云时请填写支持中文的字体文件路径。
     sentence chinese_font
 endform
 input$ = chooseReadFile$: "请选择需要分词的文本"
@@ -20,6 +20,6 @@ if input$ = ""
 endif
 output$ = chooseWriteFile$: "保存词频表", "词频.tsv"
 if output$ <> ""
-    runSubprocess: pythonExecutable$, applicationDirectory$ + "/assets/platform/word_tools.py", input$, output$, string$(order), string$(word_cloud), chinese_font$
+    runSubprocess: toolsPython$, "-I", "-B", applicationDirectory$ + "/assets/platform/launcher.py", "words", dataDirectory$, input$, output$, string$(order), string$(word_cloud), chinese_font$
     Read Table from tab-separated file: output$
 endif

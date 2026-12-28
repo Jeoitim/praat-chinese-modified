@@ -559,21 +559,6 @@
     "full_workflow_tested": false
   },
   {
-    "script": "ca.praat",
-    "platforms": [
-      "Windows",
-      "Linux",
-      "macOS"
-    ],
-    "adaptation": "platform adapter",
-    "dependencies": [
-      "FFmpeg"
-    ],
-    "requires_interaction": false,
-    "control_structure_checked": true,
-    "full_workflow_tested": false
-  },
-  {
     "script": "cb.praat",
     "platforms": [
       "Windows",
@@ -582,7 +567,7 @@
     ],
     "adaptation": "platform adapter",
     "dependencies": [
-      "Python 3",
+      "bundled CPython 3.14.10",
       "desktop applications"
     ],
     "requires_interaction": false,
@@ -728,89 +713,6 @@
     ],
     "adaptation": "Praat native path/file/graphics APIs",
     "dependencies": [],
-    "requires_interaction": true,
-    "control_structure_checked": true,
-    "full_workflow_tested": false
-  },
-  {
-    "script": "dd.praat",
-    "platforms": [
-      "Windows",
-      "Linux",
-      "macOS"
-    ],
-    "adaptation": "platform adapter",
-    "dependencies": [
-      "Python 3",
-      "system audio adapter"
-    ],
-    "requires_interaction": false,
-    "control_structure_checked": true,
-    "full_workflow_tested": false
-  },
-  {
-    "script": "de.praat",
-    "platforms": [
-      "Windows",
-      "Linux",
-      "macOS"
-    ],
-    "adaptation": "platform adapter",
-    "dependencies": [
-      "Python 3",
-      "system audio adapter"
-    ],
-    "requires_interaction": false,
-    "control_structure_checked": true,
-    "full_workflow_tested": false
-  },
-  {
-    "script": "df.praat",
-    "platforms": [
-      "Windows",
-      "Linux",
-      "macOS"
-    ],
-    "adaptation": "platform adapter",
-    "dependencies": [
-      "Python 3",
-      "FFmpeg",
-      "screen and microphone permissions"
-    ],
-    "requires_interaction": true,
-    "control_structure_checked": true,
-    "full_workflow_tested": false
-  },
-  {
-    "script": "dg.praat",
-    "platforms": [
-      "Windows",
-      "Linux",
-      "macOS"
-    ],
-    "adaptation": "platform adapter",
-    "dependencies": [
-      "Python 3",
-      "FFmpeg",
-      "screen and loopback audio devices"
-    ],
-    "requires_interaction": true,
-    "control_structure_checked": true,
-    "full_workflow_tested": false
-  },
-  {
-    "script": "dh.praat",
-    "platforms": [
-      "Windows",
-      "Linux",
-      "macOS"
-    ],
-    "adaptation": "platform adapter",
-    "dependencies": [
-      "Python 3",
-      "FFmpeg",
-      "camera and loopback audio devices"
-    ],
     "requires_interaction": true,
     "control_structure_checked": true,
     "full_workflow_tested": false
@@ -1141,21 +1043,6 @@
     "full_workflow_tested": false
   },
   {
-    "script": "w.praat",
-    "platforms": [
-      "Windows",
-      "Linux",
-      "macOS"
-    ],
-    "adaptation": "platform adapter",
-    "dependencies": [
-      "FFplay"
-    ],
-    "requires_interaction": true,
-    "control_structure_checked": true,
-    "full_workflow_tested": false
-  },
-  {
     "script": "word-frequency.praat",
     "platforms": [
       "Windows",
@@ -1164,56 +1051,11 @@
     ],
     "adaptation": "platform adapter",
     "dependencies": [
-      "Python 3",
+      "bundled CPython 3.14.10",
       "jieba",
-      "optional wordcloud/Pillow and Chinese font"
+      "bundled wordcloud/Pillow and a local Chinese font"
     ],
     "requires_interaction": true,
-    "control_structure_checked": true,
-    "full_workflow_tested": false
-  },
-  {
-    "script": "x.praat",
-    "platforms": [
-      "Windows",
-      "Linux",
-      "macOS"
-    ],
-    "adaptation": "platform adapter",
-    "dependencies": [
-      "FFmpeg"
-    ],
-    "requires_interaction": true,
-    "control_structure_checked": true,
-    "full_workflow_tested": false
-  },
-  {
-    "script": "y.praat",
-    "platforms": [
-      "Windows",
-      "Linux",
-      "macOS"
-    ],
-    "adaptation": "platform adapter",
-    "dependencies": [
-      "FFmpeg"
-    ],
-    "requires_interaction": false,
-    "control_structure_checked": true,
-    "full_workflow_tested": false
-  },
-  {
-    "script": "z.praat",
-    "platforms": [
-      "Windows",
-      "Linux",
-      "macOS"
-    ],
-    "adaptation": "platform adapter",
-    "dependencies": [
-      "FFmpeg"
-    ],
-    "requires_interaction": false,
     "control_structure_checked": true,
     "full_workflow_tested": false
   }

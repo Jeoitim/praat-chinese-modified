@@ -1,7 +1,7 @@
 """Portable counterpart to the supplied Windows segmentation tool.
 
 Original workflow: 贝先明、向柠. This implementation: jeoitim.
-Dependencies remain optional and are installed by the user.
+Loaded from the bundled interpreter by launcher.py.
 """
 import collections
 import csv
@@ -16,11 +16,14 @@ def analyse(text, tokenize):
 
 
 def main():
-    source, target, order, cloud, font = sys.argv[1:]
+    export(*sys.argv[1:])
+
+
+def export(source, target, order, cloud, font):
     try:
         import jieba.posseg
     except ImportError as error:
-        raise RuntimeError("自动分词需要 jieba，请在已配置的 Python 环境中安装：python -m pip install jieba") from error
+        raise RuntimeError("缺少分词组件，请重新解压完整包。") from error
     raw = Path(source).read_bytes()
     text = raw.decode("utf-16") if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else raw.decode("utf-8-sig")
     counts = analyse(text, jieba.posseg.cut)
@@ -38,7 +41,7 @@ def main():
         try:
             from wordcloud import WordCloud
         except ImportError as error:
-            raise RuntimeError("词云需要 wordcloud 与 Pillow：python -m pip install wordcloud Pillow") from error
+            raise RuntimeError("缺少词云组件，请重新解压完整包。") from error
         totals = collections.Counter()
         for (word, tag), count in counts.items():
             totals[word] += count

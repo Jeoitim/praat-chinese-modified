@@ -6,7 +6,7 @@
  * Kept separate from main/main_Praat.h to avoid merge conflicts with upstream Praat.
  */
 
-#define PRAAT_ZH_VERSION_STR     U"v7.0.03-jeoitim.2"
+#define PRAAT_ZH_VERSION_STR     U"v7.0.03-jeoitim.3"
 #define PRAAT_ZH_HOMEPAGE_URL    U"https://github.com/Jeoitim/praat-chinese-modified"
 #define PRAAT_ZH_RELEASES_URL    PRAAT_ZH_HOMEPAGE_URL U"/releases"
 #define PRAAT_ZH_LATEST_URL_W    L"https://github.com/Jeoitim/praat-chinese-modified/releases/latest"

@@ -9,6 +9,15 @@ on:
         description: Existing verified tag, such as v7.0.02-jeoitim.1
         required: true
         type: string
+      mac_only:
+        description: Add missing macOS assets to the existing release
+        type: boolean
+        default: false
+      macos_runner:
+        description: macOS runner
+        type: choice
+        default: macos-15
+        options: [macos-15, macos-15-intel, macos-26]
       prerelease:
         description: Mark draft as a candidate release
         type: boolean
@@ -40,10 +49,19 @@ jobs:
           git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}"
           echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
   build:
+    if: ${{ !inputs.mac_only }}
     needs: verify-tag
     uses: ./.github/workflows/build-cross-platform.yml
     with:
       ref: ${{ needs.verify-tag.outputs.tag }}
+      target: required
+  mac:
+    needs: verify-tag
+    uses: ./.github/workflows/build-cross-platform.yml
+    with:
+      ref: ${{ needs.verify-tag.outputs.tag }}
+      target: macos
+      macos_runner: ${{ inputs.macos_runner || 'macos-15' }}
   draft:
     needs: [verify-tag, build]
     runs-on: ubuntu-latest
@@ -72,13 +90,54 @@ jobs:
             exit 1
           fi
           git archive --format=zip --prefix=PraatChineseModified-source/ --output="dist/releases/PraatChineseModified-source.zip" "$RELEASE_TAG"
+          test -s dist/releases/PraatChineseModified-Windows-x64.zip
+          test -s dist/releases/PraatChineseModified-Linux-x64.tar.gz
+          python3 tools/build_media_cli.py dist/releases/PraatChineseModified-media-sources.zip
           (cd dist/releases && sha256sum *.zip *.tar.gz > SHA256SUMS.txt)
           args=(release create "$RELEASE_TAG" dist/releases/* --verify-tag --draft --title "Praat 修改版 $RELEASE_TAG")
           notes="docs/release-notes-${RELEASE_TAG}.md"
           if [ -f "$notes" ]; then
             args+=(--notes-file "$notes")
           else
-            args+=(--notes "Windows、Linux 与 macOS 完整资源包。发布前请检查构建记录和已知限制。")
+            args+=(--notes "Windows 与 Linux 完整资源包。macOS 验证成功后另附。发布前请检查构建记录和已知限制。")
           fi
           if [ "$PRERELEASE" = "true" ]; then args+=(--prerelease); fi
           gh "${args[@]}"
+  attach-mac:
+    needs: [verify-tag, draft, mac]
+    if: >-
+      always() && needs.verify-tag.result == 'success' && needs.mac.result == 'success' &&
+      (needs.draft.result == 'success' || inputs.mac_only)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: optional-macOS-universal
+          path: mac
+      - name: Add only missing macOS assets, including after a failed-job retry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.verify-tag.outputs.tag }}
+        working-directory: mac
+        run: |
+          set -euo pipefail
+          file=PraatChineseModified-macOS-universal.zip
+          test -s "$file"
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' > existing
+          grep -Fxq PraatChineseModified-Windows-x64.zip existing
+          grep -Fxq PraatChineseModified-Linux-x64.tar.gz existing
+          if grep -Fxq "$file" existing; then
+            if grep -Fxq "$file.sha256" existing; then exit 0; fi
+            # If a prior upload stopped after the zip, hash that exact published file.
+            mkdir existing-zip
+            gh release download "$RELEASE_TAG" -p "$file" -D existing-zip
+            (cd existing-zip && sha256sum "$file") > "$file.sha256"
+          else
+            if grep -Fxq "$file.sha256" existing; then exit 1; fi
+            sha256sum "$file" > "$file.sha256"
+            gh release upload "$RELEASE_TAG" "$file"
+          fi
+          gh release upload "$RELEASE_TAG" "$file.sha256"

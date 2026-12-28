@@ -5,7 +5,6 @@ Interactive editor selections and physical devices are intentionally excluded.
 import argparse
 import json
 import re
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -98,27 +97,36 @@ def main():
             assert (data/(graph_name+"-average.xls")).is_file()
             assert any((data).glob(graph_name+"-average.*"))
 
-        ffmpeg = shutil.which("ffmpeg")
-        if not ffmpeg:
-            for candidate in [executable.parent / "ffmpeg.exe", ROOT / "assets/tools/ffmpeg.exe"]:
-                if candidate.is_file():
-                    ffmpeg = str(candidate)
-                    break
-        if not ffmpeg:
-            raise AssertionError("FFmpeg is needed for the media smoke test")
+        # Query the same path the studio gets, never the test machine's PATH.
+        script = base / "media-paths.praat"
+        checks = 'assert fileReadable(ffmpegExecutable$)\n'
+        if executable.suffix.lower() == ".exe":
+            assert not (executable.parent / "ffmpeg.exe").exists()
+            assert not (executable.parent / "ffplay.exe").exists()
+        checks += 'writeFileLine: "media-path.txt", ffmpegExecutable$\n'
+        script.write_text(checks, encoding="utf-8")
+        run(script)
+        raw = (base / "media-path.txt").read_bytes()
+        encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+        bundled = Path(raw.decode(encoding).strip())
+        resources = executable.parent
+        if resources.name == "MacOS":
+            resources = resources.parent / "Resources"
+        assert bundled.is_absolute() and (resources / "runtime") in bundled.resolve().parents, bundled
+        ffmpeg = str(bundled)
         media = base / "媒体 中文 & 空格"
         media.mkdir()
         subprocess.run([ffmpeg, "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=5:duration=1",
                         "-f", "lavfi", "-i", "sine=frequency=200:duration=1", "-c:v", "mpeg4", "-c:a", "aac", "-shortest", str(media/"原始 视频.mp4")],check=True)
-        run(ROOT / "assets/legacy/z.praat", media)
-        assert (data/"原始 视频.wav").is_file()
-        run(ROOT / "assets/legacy/y.praat", media)
-        assert (data/"new原始 视频.mp4").is_file()
-        converted = base / "convert"
-        converted.mkdir()
-        shutil.copyfile(data/"原始 视频.wav", converted/"声音 & 空格.wav")
-        run(ROOT / "assets/legacy/ca.praat", converted, "wav", "flac")
-        assert (data/"声音 & 空格.flac").is_file()
+        import sys
+        sys.path.insert(0, str(ROOT / "assets/platform"))
+        import media_jobs
+        original = media / "原始 视频.mp4"
+        wav, = media_jobs.process(ffmpeg, original, base, "提取全部音轨", "wav")
+        muted, = media_jobs.process(ffmpeg, original, base, "移除声音", "mkv")
+        assert not media_jobs.inspect(ffmpeg, muted).tracks
+        converted, = media_jobs.process(ffmpeg, wav, base, "转换格式", "flac")
+        assert converted.is_file()
         print(json.dumps({"script_control_structure_checked": len(tested), "data_workflows": ["character extraction", "character frequency", "phonological query"],
                           "native_workflows": ["numerical helpers", "IPA table", "PNG/PDF", "relative/absolute T-value averaging"], "media_workflows": ["extract audio", "remove audio", "convert"],
                           "hardware_tested": False}, ensure_ascii=False, indent=2))

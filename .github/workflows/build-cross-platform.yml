@@ -3,6 +3,12 @@ name: Cross-platform build
 on:
   workflow_call:
     inputs:
+      target:
+        type: string
+        required: true
+      macos_runner:
+        type: string
+        default: macos-15
       ref:
         type: string
         required: true
@@ -15,14 +21,20 @@ env:
 
 jobs:
   windows:
+    if: inputs.target == 'required'
     runs-on: windows-latest
     steps:
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.7"
+          enable-cache: false
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.ref }}
       - uses: msys2/setup-msys2@v2
         with:
           msystem: CLANG64
+          path-type: inherit
           update: true
           install: >-
             make
@@ -38,11 +50,19 @@ jobs:
           make PRAAT_OS=windows PRAAT_ARCH=x64v1 EXECUTABLE_FILE=build/PraatChineseModified.exe -j4
           python tools/package_platform.py windows build/PraatChineseModified.exe dist/PraatChineseModified
           python tests/chinese/test_portability.py
+          dist/PraatChineseModified/runtime/x64/python/python.exe -I -B tests/chinese/probe_media_runtime.py
+          python tests/chinese/test_studio_bat.py dist/PraatChineseModified
+          python tests/chinese/run_menu_trust.py dist/PraatChineseModified/PraatChineseModified.exe
+          export PRAAT_TEST_FFMPEG="$(cygpath -am dist/PraatChineseModified/runtime/x64/packages/share/ffpyplayer/ffmpeg/bin/ffmpeg.exe)"
+          python tests/chinese/test_media_jobs.py
+          dist/PraatChineseModified/runtime/x64/python/python.exe -I -B tests/chinese/test_recorder.py
+          dist/PraatChineseModified/runtime/x64/python/python.exe -I -B tests/chinese/test_studio.py dist/PraatChineseModified
           dist/PraatChineseModified/PraatChineseModified.exe --utf8 --FULL-TRUST --no-pref-files --pref-dir="$PWD/build/test-prefs" --run tests/chinese/compatibility.praat "$PWD/build/compatibility.txt"
           python tests/chinese/run_script_checks.py dist/PraatChineseModified/PraatChineseModified.exe
           python tests/chinese/run_analysis_regressions.py dist/PraatChineseModified/PraatChineseModified.exe
           python tests/chinese/run_input_format_regressions.py dist/PraatChineseModified/PraatChineseModified.exe
           python tests/chinese/run_editor_measurements.py dist/PraatChineseModified/PraatChineseModified.exe
+          python tests/chinese/run_analysis_controls.py dist/PraatChineseModified/PraatChineseModified.exe
           cd dist
           zip -qr PraatChineseModified-Windows-x64.zip PraatChineseModified -x "PraatChineseModified/data/*" "PraatChineseModified/settings/*"
       - uses: actions/upload-artifact@v4
@@ -50,20 +70,29 @@ jobs:
           name: modified-Windows-x64
           path: dist/PraatChineseModified-Windows-x64.zip
   linux:
+    if: inputs.target == 'required'
     runs-on: ubuntu-24.04
     steps:
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.7"
+          enable-cache: false
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.ref }}
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config python3 libgtk-3-dev libasound2-dev libpulse-dev libjack-jackd2-dev libfontconfig1-dev ffmpeg xdg-utils
+          sudo apt-get install -y build-essential pkg-config python3 libgtk-3-dev libasound2-dev libpulse-dev libjack-jackd2-dev libfontconfig1-dev xdg-utils patchelf
       - name: Build and verify Linux
         run: |
           set -euo pipefail
           PACKAGE_DIRECTORY=dist/PraatChineseModified JOBS=4 bash build-linux.sh
+          export PRAAT_TEST_FFMPEG="$PWD/dist/PraatChineseModified/runtime/x64/bin/ffmpeg"
+          dist/PraatChineseModified/runtime/x64/python/bin/python3 -I -B tests/chinese/probe_media_runtime.py
           python3 tests/chinese/test_portability.py
+          python3 tests/chinese/test_media_jobs.py
+          dist/PraatChineseModified/runtime/x64/python/bin/python3 -I -B tests/chinese/test_recorder.py
           python3 tests/chinese/run_script_checks.py dist/PraatChineseModified/PraatChineseModified
           python3 tests/chinese/run_analysis_regressions.py dist/PraatChineseModified/PraatChineseModified
           python3 tests/chinese/run_input_format_regressions.py dist/PraatChineseModified/PraatChineseModified
@@ -73,23 +102,33 @@ jobs:
           name: modified-Linux-x64
           path: dist/PraatChineseModified-Linux-x64.tar.gz
   macos:
-    runs-on: macos-15
+    if: inputs.target == 'macos'
+    runs-on: ${{ inputs.macos_runner }}
     steps:
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.7"
+          enable-cache: false
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.ref }}
-      - name: Install optional media test dependency
-        run: brew install ffmpeg
       - name: Build and verify macOS universal
         run: |
           set -euo pipefail
           PACKAGE_DIRECTORY=dist/PraatChineseModified.app JOBS=4 bash build-macos.sh
+          arch=$(uname -m)
+          if [[ "$arch" == x86_64 ]]; then arch=x64; fi
+          runtime="$PWD/dist/PraatChineseModified.app/Contents/Resources/runtime/$arch"
+          export PRAAT_TEST_FFMPEG="$runtime/bin/ffmpeg"
+          "$runtime/python/bin/python3" -I -B tests/chinese/probe_media_runtime.py
           python3 tests/chinese/test_portability.py
+          python3 tests/chinese/test_media_jobs.py
+          "$runtime/python/bin/python3" -I -B tests/chinese/test_recorder.py
           python3 tests/chinese/run_script_checks.py dist/PraatChineseModified.app/Contents/MacOS/PraatChineseModified
           python3 tests/chinese/run_analysis_regressions.py dist/PraatChineseModified.app/Contents/MacOS/PraatChineseModified
           python3 tests/chinese/run_input_format_regressions.py dist/PraatChineseModified.app/Contents/MacOS/PraatChineseModified
           ditto -c -k --sequesterRsrc --keepParent dist/PraatChineseModified.app dist/PraatChineseModified-macOS-universal.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: modified-macOS-universal
+          name: optional-macOS-universal
           path: dist/PraatChineseModified-macOS-universal.zip

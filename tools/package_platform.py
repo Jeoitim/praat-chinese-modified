@@ -1,5 +1,7 @@
 """Package the complete modified edition, without Windows tools on Unix."""
 import argparse
+from bundle_runtime import bundle
+from build_media_cli import build_frontends, verify_frontend
 import plistlib
 import shutil
 import subprocess
@@ -22,7 +24,8 @@ def copy_resources(target):
         destination = target / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, destination)
-    assert len(list((target / "assets/legacy").glob("*.praat"))) == 91
+    assert len(list((target / "assets/legacy").glob("*.praat"))) == 81
+    assert (target / "assets/platform/media.praat").is_file()
 
 
 def main():
@@ -37,6 +40,8 @@ def main():
         shutil.copytree(args.executable, args.destination)
         resources = args.destination / "Contents/Resources"
         copy_resources(resources)
+        bundle(args.platform, resources)
+        build_frontends(args.platform, resources / "runtime")
         info_file = args.destination / "Contents/Info.plist"
         info = plistlib.loads(info_file.read_bytes())
         original_binary = args.destination / "Contents/MacOS/Praat"
@@ -44,6 +49,7 @@ def main():
         info.update(CFBundleExecutable="PraatChineseModified", CFBundleName="Praat 修改版", CFBundleDisplayName="Praat 修改版",
                     CFBundleIdentifier="io.github.jeoitim.PraatChineseModified",
                     NSMicrophoneUsageDescription="录制和分析语音。",
+                    NSAudioCaptureUsageDescription="录制所选设备的系统声音。",
                     NSCameraUsageDescription="录制语音实验视频。",
                     CFBundleIconFile="PraatChineseModified.icns")
         iconset = ROOT / "build/modified.iconset"
@@ -54,17 +60,34 @@ def main():
                 subprocess.run(["sips", "-z", str(size*scale), str(size*scale), str(ROOT/"assets/icon.png"), "--out", str(iconset/name)],check=True)
         subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(resources/"PraatChineseModified.icns")],check=True)
         info_file.write_bytes(plistlib.dumps(info))
+        # Sign nested interpreter binaries and extension modules before the outer app.
+        for binary in (resources / "runtime").rglob("*"):
+            if binary.is_symlink() or not binary.is_file():
+                continue
+            program = binary.parent.name == "bin" and (binary.name.startswith("python3") or binary.name in ("ffmpeg", "ffprobe"))
+            if binary.suffix in (".so", ".dylib") or program:
+                if subprocess.check_output(["file", "-b", binary]).startswith(b"Mach-O"):
+                    subprocess.run(["codesign", "--force", "--sign", "-", binary], check=True)
+        verify_frontend(resources)
         # Resources and Info.plist must be final before signing.
         subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(args.destination)],check=True)
     else:
         copy_resources(args.destination)
+        bundle(args.platform, args.destination)
+        build_frontends(args.platform, args.destination / "runtime")
         name = "PraatChineseModified.exe" if args.platform == "windows" else "PraatChineseModified"
         shutil.copy2(args.executable, args.destination/name)
         if args.platform == "windows":
-            for file in (ROOT/"assets/tools").iterdir():
-                if file.is_file():shutil.copy2(file,args.destination/file.name)
+            shutil.copy2(ROOT / "assets/tools/libwinpthread-1.dll", args.destination)
+            shutil.copy2(ROOT / "tools/影音工作台.bat", args.destination)
+            media = args.destination / "runtime/x64/packages/share/ffpyplayer/ffmpeg/bin"
+            for tool in ("ffmpeg.exe", "ffprobe.exe"):
+                if not (media / tool).is_file():
+                    raise FileNotFoundError(media / tool)
+            subprocess.run([str(media / "ffmpeg.exe"), "-version"], check=True, stdout=subprocess.DEVNULL)
         else:
             (args.destination/name).chmod(0o755)
+            verify_frontend(args.destination)
     print(f"Complete {args.platform} package: {args.destination}")
 
 

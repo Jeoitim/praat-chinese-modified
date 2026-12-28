@@ -4,6 +4,10 @@ endform
 writeFileLine: output_file$, "Praat Chinese integrated compatibility tests"
 assert fileReadable(applicationDirectory$ + "/assets/legacy/a.praat")
 assert fileReadable(applicationDirectory$ + "/assets/legacy/by.praat")
+assert fileReadable(applicationDirectory$ + "/assets/platform/media.praat")
+assert fileReadable(toolsPython$)
+runSubprocess: toolsPython$, "-I", "-B", applicationDirectory$ + "/assets/platform/launcher.py", "check", dataDirectory$
+appendFileLine: output_file$, "PASS: isolated Python and media dependencies"
 appendFileLine: output_file$, "Preferences: " + preferencesDirectory$
 Create Sound from formula: "test", 1, 0, 0.1, 22050, "0.5*sin(2*pi*200*x)"
 n = Bei 幅度积1

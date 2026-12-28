@@ -4,122 +4,86 @@ All child processes receive an argument list, never a shell command.
 """
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
-import tempfile
-from pathlib import Path
 
 
 def executable(name):
     found = shutil.which(name)
     if not found:
-        raise RuntimeError(f"找不到 {name}，请先安装或配置可执行程序路径。")
+        raise ValueError(f"缺少系统工具 {name}。")
     return found
 
 
-def capture_arguments(system, mode, ffmpeg, output, duration, video, mic, audio):
-    duration = float(duration)
-    if duration <= 0:
-        raise ValueError("录制时长必须大于零。")
-    dual = mode.endswith("-mix")
-    camera = mode == "camera-mix"
-    args = [ffmpeg, "-nostdin", "-n"]
-    if system == "Windows":
-        if mic == "default" or (dual and audio == "default"):
-            raise ValueError("Windows 录制需要填写 DirectShow 设备名称，请先查看设备列表。")
-        if camera:
-            if video == "auto":
-                raise ValueError("请填写摄像头的 DirectShow 名称。")
-            args += ["-thread_queue_size", "1024", "-f", "dshow", "-i", "video=" + video]
-        else:
-            args += ["-f", "gdigrab", "-framerate", "25", "-i", "desktop"]
-        args += ["-thread_queue_size", "1024", "-f", "dshow", "-i", "audio=" + mic]
-        if dual:
-            args += ["-thread_queue_size", "1024", "-f", "dshow", "-i", "audio=" + audio]
-    elif system == "Darwin":
-        if video == "auto":
-            raise ValueError("macOS 请填写 AVFoundation 视频设备索引；屏幕和摄像头有各自索引。")
-        if mic == "default":
-            mic = "0"
-        args += ["-f", "avfoundation", "-framerate", "25", "-i", video + ":none"]
-        args += ["-f", "avfoundation", "-i", "none:" + mic]
-        if dual:
-            if audio == "default":
-                raise ValueError("macOS 系统声音需要虚拟回环音频设备，请填写其 AVFoundation 索引。")
-            args += ["-f", "avfoundation", "-i", "none:" + audio]
-    elif system == "Linux":
-        if camera:
-            args += ["-f", "v4l2", "-framerate", "25", "-i", "/dev/video0" if video == "auto" else video]
-        else:
-            display = os.environ.get("DISPLAY", "") if video == "auto" else video
-            if not display:
-                raise ValueError("屏幕录制需要 X11 DISPLAY；Wayland 原生桌面请使用系统录屏工具。")
-            if os.environ.get("XDG_SESSION_TYPE") == "wayland" and video == "auto":
-                raise ValueError("当前为 Wayland 会话，X11 录制不能保证捕获完整桌面。请使用系统录屏工具。")
-            args += ["-f", "x11grab", "-framerate", "25", "-i", display]
-        args += ["-thread_queue_size", "1024", "-f", "pulse", "-i", mic]
-        if dual:
-            if audio == "default":
-                raise ValueError("系统声音请填写 PulseAudio/PipeWire 的 monitor 源，不能再次使用默认麦克风。")
-            args += ["-thread_queue_size", "1024", "-f", "pulse", "-i", audio]
-    else:
-        raise ValueError("当前平台尚无录像设备适配。")
-    args += ["-map", "0:v:0"]
-    if dual:
-        args += ["-filter_complex", "[1:a][2:a]amix=inputs=2:duration=first:dropout_transition=2[a]", "-map", "[a]"]
-    else:
-        args += ["-map", "1:a:0"]
-    return args + ["-t", str(duration), "-pix_fmt", "yuv420p", output]
+def windows_audio():
+    # Keep comtypes generated bindings in the portable cache.
+    import comtypes
+    import types
+    from pathlib import Path
+    if "comtypes.gen" not in sys.modules:
+        cache = Path(os.environ["XDG_CACHE_HOME"]) / "comtypes"
+        cache.mkdir(parents=True, exist_ok=True)
+        gen = types.ModuleType("comtypes.gen")
+        gen.__path__ = [str(cache)]
+        sys.modules[gen.__name__] = comtypes.gen = gen
+    from pycaw.utils import AudioUtilities
+    return AudioUtilities
 
 
-def run_capture(arguments):
-    mode, ffmpeg, output, duration, video, mic, audio, text, color, size = arguments
-    executable(ffmpeg)
-    if Path(output).exists():
-        raise ValueError("输出文件已存在，请换一个文件名。")
-    args = capture_arguments(platform.system(), mode, ffmpeg, output, duration, video, mic, audio)
-    with tempfile.TemporaryDirectory(prefix="praat_capture_") as temporary:
-        if text:
-            # Only generated filenames enter filter syntax; watermark content is data.
-            font_size = int(float(size))
-            if not 1 <= font_size <= 500:
-                raise ValueError("水印字号须在 1 至 500 之间。")
-            if not color.isalpha() and not (color.startswith("#") and all(c in "0123456789abcdefABCDEF" for c in color[1:])):
-                raise ValueError("水印颜色须为颜色名称或十六进制色值。")
-            Path(temporary, "watermark.txt").write_text(text, encoding="utf-8")
-            # Run in the temporary folder so Windows drive letters need no FFmpeg escaping.
-            args[-1:-1] = ["-vf", f"drawtext=textfile=watermark.txt:expansion=none:fontcolor={color}:fontsize={font_size}:x=50:y=50"]
-        subprocess.run(args, cwd=temporary, check=True)
-
-
-def volume(kind, action, resources):
+def endpoint_volume(kind, percent=None):
+    """Read the default endpoint, or apply an explicitly confirmed integer level."""
+    if kind not in ("recording", "playback"):
+        raise ValueError("无效的音频设备。")
+    if percent is not None and (type(percent) is not int or not 0 <= percent <= 100):
+        raise ValueError("音量必须是 0 到 100 之间的整数。")
     system = platform.system()
-    action = int(float(action))
+    playback = kind == "playback"
     if system == "Windows":
-        if action == 1:
-            os.startfile("ms-settings:sound")
-        else:
-            name = ("调整播放音量" if kind == "playback" else "调整录音音量") + ("为0.exe" if action == 2 else "为100.exe")
-            path = Path(resources, name)
-            if not path.is_file():
-                path = Path(resources, "assets", "tools", name)
-            if not path.is_file():
-                raise ValueError("Windows 音量辅助工具缺失，请检查完整资源包。")
-            subprocess.Popen([str(path)])
+        api = windows_audio()
+        # pycaw returns a wrapped speaker and a raw microphone IMMDevice.
+        endpoint = api.GetSpeakers() if playback else api.CreateDevice(api.GetMicrophone())
+        if endpoint is None:
+            raise ValueError("找不到默认音频设备。")
+        if percent is None:
+            return round(endpoint.EndpointVolume.GetMasterVolumeLevelScalar() * 100)
+        endpoint.EndpointVolume.SetMasterVolumeLevelScalar(percent / 100, None)
     elif system == "Darwin":
-        if action == 1:
-            subprocess.run(["open", "x-apple.systempreferences:com.apple.Sound-Settings.extension"], check=True)
-        else:
-            channel = "output" if kind == "playback" else "input"
-            subprocess.run(["osascript", "-e", f"set volume {channel} volume {0 if action == 2 else 100}"], check=True)
+        channel = "output" if playback else "input"
+        if percent is None:
+            return int(subprocess.check_output(["osascript", "-e",
+                       f"{channel} volume of (get volume settings)"], timeout=3))
+        subprocess.run(["osascript", "-e", f"set volume {channel} volume {percent}"], check=True, timeout=3)
     elif system == "Linux":
-        if action == 1:
-            subprocess.Popen([executable("pavucontrol")])
-        else:
-            channel = "sink" if kind == "playback" else "source"
-            default = "@DEFAULT_SINK@" if kind == "playback" else "@DEFAULT_SOURCE@"
-            subprocess.run([executable("pactl"), f"set-{channel}-volume", default, "0%" if action == 2 else "100%"], check=True)
+        channel = "sink" if playback else "source"
+        default = "@DEFAULT_SINK@" if playback else "@DEFAULT_SOURCE@"
+        pactl = executable("pactl")
+        if percent is None:
+            raw = subprocess.check_output([pactl, f"get-{channel}-volume", default], timeout=3)
+            levels = re.findall(rb"(\d+)%", raw)
+            if not levels:
+                raise ValueError("无法读取音量。")
+            return max(map(int, levels))
+        subprocess.run([pactl, f"set-{channel}-volume", default, f"{percent}%"], check=True, timeout=3)
+    else:
+        raise ValueError("此平台尚无系统音量适配。")
+
+
+def volume(kind, action, resources=None):
+    # Preserve legacy launcher actions for callers outside the studio.
+    action = int(float(action))
+    if kind not in ("recording", "playback") or action not in (1, 2, 3):
+        raise ValueError("无效的音量操作。")
+    if action != 1:
+        return endpoint_volume(kind, 0 if action == 2 else 100)
+    system = platform.system()
+    if system == "Windows":
+        os.startfile("ms-settings:sound")
+    elif system == "Darwin":
+        subprocess.run(["open", "x-apple.systempreferences:com.apple.Sound-Settings.extension"], check=True)
+    elif system == "Linux":
+        subprocess.Popen([executable("pavucontrol")])
     else:
         raise ValueError("此平台尚无系统音量适配。")
 
@@ -163,9 +127,7 @@ def application(number):
 
 def main():
     operation, *args = sys.argv[1:]
-    if operation == "capture":
-        run_capture(args)
-    elif operation == "volume":
+    if operation == "volume":
         volume(*args)
     elif operation == "application":
         application(*args)

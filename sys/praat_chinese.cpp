@@ -333,7 +333,7 @@ void praat_chinese_init () {
     praat_addMenuCommand (U"Objects",U"Praat",U"查询检索",nullptr,GuiMenu_UNHIDABLE,nullptr);
     praat_addMenuCommand (U"Objects",U"Praat",U"数值计算",nullptr,GuiMenu_UNHIDABLE,nullptr);
     praat_addMenuCommand (U"Objects",U"Praat",U"其他功能",nullptr,GuiMenu_UNHIDABLE,nullptr);
-    praat_addMenuCommand (U"Objects",U"Praat",U"视频处理",nullptr,GuiMenu_UNHIDABLE,nullptr);
+    praat_addMenuCommandScript (U"Objects",U"Praat",U"影音工作台...",U"",0,Melder_cat (base.c_str(),U"/assets/platform/media.praat"));
     praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 绘制频谱图（带临界坐标刻度）",U"辅音",1,Melder_cat (base.c_str(),U"/assets/legacy/am.praat"));
     praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 塞音时长统计与画图",U"辅音",1,Melder_cat (base.c_str(),U"/assets/legacy/cd.praat"));
     praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 频带能量统计与画图",U"辅音",1,Melder_cat (base.c_str(),U"/assets/legacy/af.praat"));
@@ -389,19 +389,9 @@ void praat_chinese_init () {
     praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 计算个数、和、最小值、最大值、平均值、标准差、变异系数",U"数值计算",1,Melder_cat (base.c_str(),U"/assets/legacy/az.praat"));
     praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 计算偏度、峰度、Jarque-Bera值",U"数值计算",1,Melder_cat (base.c_str(),U"/assets/legacy/ba.praat"));
     praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 按调查表格录音",U"其他功能",1,Melder_cat (base.c_str(),U"/assets/legacy/h.praat"));
-    praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 调整录音音量",U"其他功能",1,Melder_cat (base.c_str(),U"/assets/legacy/de.praat"));
-    praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 调整播放音量",U"其他功能",1,Melder_cat (base.c_str(),U"/assets/legacy/dd.praat"));
-    praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 转换音视频文件格式",U"其他功能",1,Melder_cat (base.c_str(),U"/assets/legacy/ca.praat"));
     praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 某一列出现乱码问题的显示",U"其他功能",1,Melder_cat (base.c_str(),U"/assets/legacy/bg.praat"));
     praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 打开常见的程序",U"其他功能",1,Melder_cat (base.c_str(),U"/assets/legacy/cb.praat"));
     praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 打开指定的文件夹",U"其他功能",1,Melder_cat (base.c_str(),U"/assets/legacy/bc.praat"));
-    praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 播放指定视频",U"视频处理",1,Melder_cat (base.c_str(),U"/assets/legacy/w.praat"));
-    praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 截取一段视频",U"视频处理",1,Melder_cat (base.c_str(),U"/assets/legacy/x.praat"));
-    praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 删除视频中的全部音频",U"视频处理",1,Melder_cat (base.c_str(),U"/assets/legacy/y.praat"));
-    praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 提取视频中的全部音频",U"视频处理",1,Melder_cat (base.c_str(),U"/assets/legacy/z.praat"));
-    praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 录制屏幕和麦克风",U"视频处理",1,Melder_cat (base.c_str(),U"/assets/legacy/df.praat"));
-    praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 录制屏幕、声卡和麦克风",U"视频处理",1,Melder_cat (base.c_str(),U"/assets/legacy/dg.praat"));
-    praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 录制摄像头、声卡和麦克风",U"视频处理",1,Melder_cat (base.c_str(),U"/assets/legacy/dh.praat"));
     praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 多人T值平均与画图（绝对时长）",U"声调",1,Melder_cat(base.c_str(),U"/assets/legacy/dl.praat"));
     praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 根据汉字音韵信息查询汉字",U"查询检索",1,Melder_cat(base.c_str(),U"/assets/legacy/do.praat"));
     praat_addMenuCommandScript (U"Objects",U"Praat",U"Bei 提取纯汉字、纯阿拉伯数字或英文",U"查询检索",1,Melder_cat(base.c_str(),U"/assets/legacy/dr.praat"));
@@ -454,6 +444,25 @@ void praat_chinese_loadFonts () {
     #endif
 }
 
+static std::filesystem::path toolsRuntime () {
+    const auto runtime = std::filesystem::path(applicationDirectory) / "runtime";
+    #if defined (__aarch64__) || defined (__arm64__)
+        return runtime / "arm64";
+    #else
+        return runtime / "x64";
+    #endif
+}
+
+const char32_t * praat_chineseToolsPython () {
+    static std::u32string path;
+    #if defined (_WIN32)
+        path = (toolsRuntime() / "python/python.exe").u32string();
+    #else
+        path = (toolsRuntime() / "python/bin/python3").u32string();
+    #endif
+    return path.c_str();
+}
+
 const char32_t * praat_chineseTool (const char32_t *name) {
     static std::u32string path;
     auto filename=std::u32string(name);
@@ -461,6 +470,12 @@ const char32_t * praat_chineseTool (const char32_t *name) {
         filename += U".exe";
     #endif
     auto bundled=std::filesystem::path(applicationDirectory)/filename;
+    #if defined (_WIN32)
+        auto media = toolsRuntime() / "packages/share/ffpyplayer/ffmpeg/bin" / filename;
+    #else
+        auto media = toolsRuntime() / "bin" / filename;
+    #endif
+    if (std::filesystem::is_regular_file(media)) bundled = media;
     if(!std::filesystem::is_regular_file(bundled)) bundled=std::filesystem::path(applicationDirectory)/"assets"/"tools"/filename;
     path=std::filesystem::is_regular_file(bundled) ? bundled.u32string() : filename;
     return path.c_str();
