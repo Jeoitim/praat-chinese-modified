@@ -5,7 +5,6 @@ Interactive editor selections and physical devices are intentionally excluded.
 import argparse
 import json
 import re
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -98,18 +97,23 @@ def main():
             assert (data/(graph_name+"-average.xls")).is_file()
             assert any((data).glob(graph_name+"-average.*"))
 
-        bundled = executable.parent / "runtime/x64/packages/share/ffpyplayer/ffmpeg/bin/ffmpeg.exe"
+        # Query the same path the studio gets, never the test machine's PATH.
+        script = base / "media-paths.praat"
+        checks = 'assert fileReadable(ffmpegExecutable$)\n'
         if executable.suffix.lower() == ".exe":
-            assert bundled.is_file() and not (executable.parent / "ffmpeg.exe").exists()
-            script = base / "media-paths.praat"
-            script.write_text("assert fileReadable(ffmpegExecutable$)\nassert fileReadable(ffplayExecutable$)\n"
-                              'runSubprocess: ffmpegExecutable$, "-version"\n', encoding="utf-8")
-            run(script)
-            ffmpeg = str(bundled)
-        else:
-            ffmpeg = shutil.which("ffmpeg")
-        if not ffmpeg:
-            raise AssertionError("FFmpeg is needed for the media smoke test")
+            assert not (executable.parent / "ffmpeg.exe").exists()
+            checks += 'assert fileReadable(ffplayExecutable$)\n'
+        checks += 'writeFileLine: "media-path.txt", ffmpegExecutable$\n'
+        script.write_text(checks, encoding="utf-8")
+        run(script)
+        raw = (base / "media-path.txt").read_bytes()
+        encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+        bundled = Path(raw.decode(encoding).strip())
+        resources = executable.parent
+        if resources.name == "MacOS":
+            resources = resources.parent / "Resources"
+        assert bundled.is_absolute() and (resources / "runtime") in bundled.resolve().parents, bundled
+        ffmpeg = str(bundled)
         media = base / "媒体 中文 & 空格"
         media.mkdir()
         subprocess.run([ffmpeg, "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=5:duration=1",

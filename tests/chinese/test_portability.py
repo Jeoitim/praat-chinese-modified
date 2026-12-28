@@ -20,6 +20,39 @@ words = module("word_tools", ROOT / "assets/platform/word_tools.py")
 
 
 class PortabilityTests(unittest.TestCase):
+    def test_shared_media_frontend(self):
+        import tempfile
+        from unittest.mock import patch
+        cli = module("build_media_cli", ROOT / "tools/build_media_cli.py")
+        with tempfile.TemporaryDirectory() as work:
+            runtime = Path(work) / "中文 & FFmpeg"
+            mac = runtime / "packages/ffpyplayer/.dylibs"
+            linux = runtime / "packages/ffpyplayer.libs"
+            for folder in (mac, linux):
+                folder.mkdir(parents=True)
+            for name, version in cli.LIBRARIES.items():
+                (mac / f"lib{name}.{version}.dylib").touch()
+                (linux / f"lib{name}-1234abcd.so.{version}").touch()
+            self.assertEqual(len(cli.libraries(runtime, False)), 8)
+            libs = cli.libraries(runtime, True)
+            lines = [f"\t/DLC/ffpyplayer/.dylibs/{lib.name} (compatibility version 1.0.0)" for lib in libs]
+            listing = "\n".join(["ffmpeg:", *lines, "\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0)"])
+            with patch.object(cli.subprocess, "check_output", return_value=listing), \
+                    patch.object(cli.subprocess, "run") as run:
+                cli.relocate_macos(runtime / "bin/ffmpeg", libs)
+                argv = run.call_args.args[0]
+                for lib in libs:
+                    self.assertIn("@loader_path/../packages/ffpyplayer/.dylibs/" + lib.name, argv)
+                self.assertNotIn("/usr/lib/libSystem.B.dylib", argv)
+            libs[0].unlink()
+            with self.assertRaises(ValueError):
+                cli.libraries(runtime, True)
+            invalid = runtime / "wrong.tar.xz"
+            invalid.write_bytes(b"not a release archive")
+            with patch.dict(cli.os.environ, PRAAT_FFMPEG_ARCHIVE=str(invalid)):
+                with self.assertRaises(ValueError):
+                    cli.source_archive(runtime)
+
     def test_reviewed_bundled_scripts_are_current(self):
         trusted = module("build_bundled_trust", ROOT / "tools/build_bundled_trust.py")
         manifest = trusted.render()

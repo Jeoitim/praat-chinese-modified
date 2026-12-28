@@ -444,17 +444,22 @@ void praat_chinese_loadFonts () {
     #endif
 }
 
+static std::filesystem::path toolsRuntime () {
+    const auto runtime = std::filesystem::path(applicationDirectory) / "runtime";
+    #if defined (__aarch64__) || defined (__arm64__)
+        return runtime / "arm64";
+    #else
+        return runtime / "x64";
+    #endif
+}
+
 const char32_t * praat_chineseToolsPython () {
     static std::u32string path;
-    auto runtime = std::filesystem::path(applicationDirectory) / "runtime";
     #if defined (_WIN32)
-        runtime /= "x64/python/python.exe";
-    #elif defined (__aarch64__) || defined (__arm64__)
-        runtime /= "arm64/python/bin/python3";
+        path = (toolsRuntime() / "python/python.exe").u32string();
     #else
-        runtime /= "x64/python/bin/python3";
+        path = (toolsRuntime() / "python/bin/python3").u32string();
     #endif
-    path = runtime.u32string();
     return path.c_str();
 }
 
@@ -466,9 +471,11 @@ const char32_t * praat_chineseTool (const char32_t *name) {
     #endif
     auto bundled=std::filesystem::path(applicationDirectory)/filename;
     #if defined (_WIN32)
-        auto media = std::filesystem::path(applicationDirectory) / "runtime/x64/packages/share/ffpyplayer/ffmpeg/bin" / filename;
-        if (std::filesystem::is_regular_file(media)) bundled = media;
+        auto media = toolsRuntime() / "packages/share/ffpyplayer/ffmpeg/bin" / filename;
+    #else
+        auto media = toolsRuntime() / "bin" / filename;
     #endif
+    if (std::filesystem::is_regular_file(media)) bundled = media;
     if(!std::filesystem::is_regular_file(bundled)) bundled=std::filesystem::path(applicationDirectory)/"assets"/"tools"/filename;
     path=std::filesystem::is_regular_file(bundled) ? bundled.u32string() : filename;
     return path.c_str();

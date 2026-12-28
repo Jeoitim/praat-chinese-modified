@@ -1,6 +1,7 @@
 """Package the complete modified edition, without Windows tools on Unix."""
 import argparse
 from bundle_runtime import bundle
+from build_media_cli import build_frontends, verify_frontend
 import plistlib
 import shutil
 import subprocess
@@ -40,6 +41,7 @@ def main():
         resources = args.destination / "Contents/Resources"
         copy_resources(resources)
         bundle(args.platform, resources)
+        build_frontends(args.platform, resources / "runtime")
         info_file = args.destination / "Contents/Info.plist"
         info = plistlib.loads(info_file.read_bytes())
         original_binary = args.destination / "Contents/MacOS/Praat"
@@ -62,9 +64,11 @@ def main():
         for binary in (resources / "runtime").rglob("*"):
             if binary.is_symlink() or not binary.is_file():
                 continue
-            if binary.suffix in (".so", ".dylib") or (binary.parent.name == "bin" and binary.name.startswith("python3")):
+            program = binary.parent.name == "bin" and (binary.name.startswith("python3") or binary.name == "ffmpeg")
+            if binary.suffix in (".so", ".dylib") or program:
                 if subprocess.check_output(["file", "-b", binary]).startswith(b"Mach-O"):
                     subprocess.run(["codesign", "--force", "--sign", "-", binary], check=True)
+        verify_frontend(resources)
         # Resources and Info.plist must be final before signing.
         subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(args.destination)],check=True)
     else:
@@ -82,6 +86,8 @@ def main():
             subprocess.run([str(media / "ffmpeg.exe"), "-version"], check=True, stdout=subprocess.DEVNULL)
         else:
             (args.destination/name).chmod(0o755)
+            build_frontends(args.platform, args.destination / "runtime")
+            verify_frontend(args.destination)
     print(f"Complete {args.platform} package: {args.destination}")
 
 

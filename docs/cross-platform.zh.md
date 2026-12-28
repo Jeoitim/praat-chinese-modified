@@ -9,8 +9,8 @@
 | 平台 | 构建入口 | 运行资源 |
 | :--- | :--- | :--- |
 | Windows x64 | `build-windows.ps1` | 可执行文件旁的 `assets` 与 Windows 辅助工具 |
-| Linux x64 | `bash build-linux.sh` | 可执行文件旁的 `assets`；FFmpeg 等工具从系统 PATH 查找 |
-| macOS arm64 / x86_64 | `bash build-macos.sh` | `.app/Contents/Resources/assets`，FFmpeg 等工具从系统 PATH 查找 |
+| Linux x64 | `bash build-linux.sh` | 可执行文件旁的 `assets`；FFmpeg 使用随包运行时 |
+| macOS arm64 / x86_64 | `bash build-macos.sh` | `.app/Contents/Resources/assets`，FFmpeg 使用随包运行时 |
 
 程序按可执行文件位置查找资源，不依赖启动时的工作目录。Linux 安装到 `bin` 时，也可使用同一前缀下的 `share/PraatChineseModified/assets`。特殊安装可将 `PRAAT_MODIFIED_RESOURCES` 设置为包含 `assets/legacy` 的绝对目录。
 
@@ -37,14 +37,14 @@ Debian / Ubuntu 的依赖示例：
 ```bash
 sudo apt-get update
 sudo apt-get install build-essential pkg-config python3 libgtk-3-dev \
-  libasound2-dev libpulse-dev libjack-jackd2-dev libfontconfig1-dev ffmpeg xdg-utils
+  libasound2-dev libpulse-dev libjack-jackd2-dev libfontconfig1-dev xdg-utils
 bash build-linux.sh
 ```
 
 Arch Linux 的依赖示例：
 
 ```bash
-sudo pacman -Syu --needed base-devel pkgconf python gtk3 alsa-lib libpulse jack2 fontconfig ffmpeg xdg-utils
+sudo pacman -Syu --needed base-devel pkgconf python gtk3 alsa-lib libpulse jack2 fontconfig xdg-utils
 bash build-linux.sh
 ```
 
@@ -54,7 +54,7 @@ bash build-linux.sh
 
 ## 4. macOS
 
-准备支持当前 Praat 源码的 Xcode、命令行工具与 Python 3。媒体功能还需 FFmpeg；可使用系统包管理器安装。
+准备支持当前 Praat 源码的 Xcode、命令行工具与 Python 3。打包时将分别构建两种架构的 FFmpeg 命令行前端。
 
 ```bash
 xcode-select -p
@@ -102,7 +102,7 @@ PRAAT_MAC_ARCHS=arm64 JOBS=4 bash build-macos.sh
 - Windows 从内置 ffpyplayer 获取 FFmpeg 命令行程序，使用 FFmpeg gdigrab、DirectShow 与 WASAPI 共享回环。录制所选播放端点的声音，独占模式及受保护内容可能无法获取。没有“立体声混音”时仍可选择播放设备。“线路输入”是否能接收扬声器声音取决于布线与驱动。
 - Linux 使用 X11、V4L2 和 PipeWire 或 PulseAudio。原生 Wayland 屏幕录制尚未支持。系统音量需要 pactl，设置界面可使用 pavucontrol。音频库的 Linux x64 wheel 要求 glibc 2.28 或更高版本。
 - macOS 使用 AVFoundation，需确认屏幕或摄像头索引对应的设备。音频组件的二进制包要求 macOS 14 或更高版本，具体后端还受系统版本与授权限制。允许实际采集程序使用相应的屏幕、摄像头和麦克风权限。通用包分别装配 Apple Silicon 与 Intel 运行时。
-- Linux 和 macOS 另需 FFmpeg，视频输出使用 libx264、AAC，文字水印还需要 drawtext。系统声音与设备选择受本机驱动和权限限制。没有可用来源时请检查权限和共享模式，勿将另一支麦克风当作回环。
+- Linux 和 macOS 完整包内置 FFmpeg，视频输出使用 libx264、AAC，文字水印使用 drawtext。系统声音与设备选择受本机驱动和权限限制。没有可用来源时请检查权限和共享模式，勿将另一支麦克风当作回环。
 
 “播放与剪辑”使用 ffpyplayer 在窗口内播放。拖动后点击播放会从附近的关键帧解码，跳过定位点之前的画面和声音。高分辨率或关键帧间隔较长的文件可能仍需短暂等待。进度线表示当前位置，蓝色手柄标明选区，可直接输入起止秒数。视频片段转为 MP4 并保留音轨，纯音频片段导出首条音轨为 WAV。需要所有声音时，在“批量处理”选择“提取全部音轨”，多音轨文件分别编号保存。移除声音使用 MKV 以便直接复制视频流。批处理不会覆盖已有文件，单项失败后继续下一项。选文件夹时只处理本层，建议输出到新目录。
 
@@ -118,11 +118,11 @@ PRAAT_MAC_ARCHS=arm64 JOBS=4 bash build-macos.sh
 
 #### Linux 与 macOS 的 FFmpeg 依赖
 
-当前锁定的 ffpyplayer 4.5.4 在 Linux x64 和 macOS 两种架构上都附带 libavformat、libavcodec、libavfilter 和 libavdevice 等动态库，未附带 ffmpeg 命令行程序。窗口播放已使用这些库。文件信息读取、静帧预览、画面采集、合成和批量处理仍需系统 FFmpeg。只录声音使用独立的音频组件。
+完整包中的播放、录制、静帧预览、合成和转码共用 ffpyplayer 4.5.4 提供的 FFmpeg 6.0 动态库。Linux 和 macOS 的 wheel 不含命令行程序，打包脚本只编译 FFmpeg 官方的 fftools 前端。打包时会下载并校验源码，也可以将环境变量 PRAAT_FFMPEG_ARCHIVE 指向本机的 ffmpeg-6.0.tar.xz，校验规则相同。运行时无需联网。
 
-若要取消系统 FFmpeg 依赖，可优先验证与上述库版本匹配的轻量命令行程序，复用现有参数、进度和手动停止逻辑。Linux 需要匹配 wheel 重命名后的共享库和搜索路径，macOS 需要逐架构匹配动态库并重新签名。直接调用动态库则需重写流选择、过滤、编码和封装等处理流程。
+Praat 按当前进程架构优先查找运行时目录下的 bin/ffmpeg（如 runtime/x64/bin/ffmpeg）。Linux 前端通过相对 RPATH 加载 packages/ffpyplayer.libs 中带哈希的共享库及其间接依赖。macOS 分别生成 arm64 和 x64 前端，改写动态库引用到相对路径后签名。构建检查用空 PATH 编码合成音视频，回归测试从 Praat 读取实际使用的程序路径。
 
-用各平台随包 Python 运行 tests/chinese/probe_media_runtime.py 可检查输入后端、编码器和滤镜的注册情况，不会打开设备。替换前还应在没有系统 FFmpeg 的环境下验证中文路径、预览、选区、多音轨、中文水印、音画对齐和停止收尾，并实测各平台采集权限与设备。
+用随包 Python 运行 tests/chinese/probe_media_runtime.py 可检查输入后端、编码器、滤镜与库许可，不会打开设备。升级时应同步核对 tools/build_media_cli.py 中的源码校验值和八个库的版本，并在目标平台复测设备权限与采集。当前 Linux 和 macOS 依赖含不可再分发的 FFmpeg 构建，仅供本地验证，详见[第三方组件说明](../THIRD_PARTY_NOTICES.md)。
 
 ## 7. 验证与贡献
 

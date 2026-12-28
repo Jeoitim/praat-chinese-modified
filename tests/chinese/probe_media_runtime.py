@@ -29,11 +29,15 @@ def probe():
     devices.avdevice_register_all.argtypes = []
     devices.avdevice_register_all.restype = None
     devices.avdevice_register_all()
+    codec = load("avcodec")
+    codec.avcodec_license.restype = ctypes.c_char_p
+    cli = root / "ffmpeg.exe" if sys.platform == "win32" else packages.parent / "bin/ffmpeg"
     return {
         "directory": str(root),
-        "cli": (root / ("ffmpeg.exe" if sys.platform == "win32" else "ffmpeg")).is_file(),
+        "license": codec.avcodec_license().decode(),
+        "cli": cli.is_file(),
         "inputs": lookup(load("avformat").av_find_input_format, inputs),
-        "encoders": lookup(load("avcodec").avcodec_find_encoder_by_name,
+        "encoders": lookup(codec.avcodec_find_encoder_by_name,
                            ["libx264", "aac", "pcm_s16le", "libmp3lame", "png"]),
         "filters": lookup(load("avfilter").avfilter_get_by_name,
                           ["scale", "fps", "pad", "drawtext", "trim", "atrim", "adelay", "apad",

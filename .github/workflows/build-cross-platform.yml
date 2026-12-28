@@ -74,11 +74,13 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config python3 libgtk-3-dev libasound2-dev libpulse-dev libjack-jackd2-dev libfontconfig1-dev ffmpeg xdg-utils
+          sudo apt-get install -y build-essential pkg-config python3 libgtk-3-dev libasound2-dev libpulse-dev libjack-jackd2-dev libfontconfig1-dev xdg-utils
       - name: Build and verify Linux
         run: |
           set -euo pipefail
           PACKAGE_DIRECTORY=dist/PraatChineseModified JOBS=4 bash build-linux.sh
+          export PRAAT_TEST_FFMPEG="$PWD/dist/PraatChineseModified/runtime/x64/bin/ffmpeg"
+          dist/PraatChineseModified/runtime/x64/python/bin/python3 -I -B tests/chinese/probe_media_runtime.py
           python3 tests/chinese/test_portability.py
           python3 tests/chinese/test_media_jobs.py
           python3 tests/chinese/test_recorder.py
@@ -100,12 +102,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.ref }}
-      - name: Install optional media test dependency
-        run: brew install ffmpeg
       - name: Build and verify macOS universal
         run: |
           set -euo pipefail
           PACKAGE_DIRECTORY=dist/PraatChineseModified.app JOBS=4 bash build-macos.sh
+          arch=$(uname -m)
+          if [[ "$arch" == x86_64 ]]; then arch=x64; fi
+          runtime="$PWD/dist/PraatChineseModified.app/Contents/Resources/runtime/$arch"
+          export PRAAT_TEST_FFMPEG="$runtime/bin/ffmpeg"
+          "$runtime/python/bin/python3" -I -B tests/chinese/probe_media_runtime.py
           python3 tests/chinese/test_portability.py
           python3 tests/chinese/test_media_jobs.py
           python3 tests/chinese/test_recorder.py

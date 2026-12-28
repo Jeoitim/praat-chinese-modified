@@ -1,6 +1,5 @@
 """Hidden UI, fake devices and a synthetic video decoded with dummy SDL drivers."""
 import os
-import shutil
 import subprocess
 from io import BytesIO
 from pathlib import Path
@@ -124,10 +123,8 @@ with tempfile.TemporaryDirectory(prefix="界面 & ") as folder:
             editor.leave()
             player.close_player.assert_called_once()
 
-        ffmpeg = os.environ.get("PRAAT_TEST_FFMPEG") or shutil.which("ffmpeg")
-        if sys.platform == "win32":
-            binary = Path(sys.prefix).parent / "packages/share/ffpyplayer/ffmpeg/bin/ffmpeg.exe"
-            ffmpeg = str(binary)
+        tool = "packages/share/ffpyplayer/ffmpeg/bin/ffmpeg.exe" if sys.platform == "win32" else "bin/ffmpeg"
+        ffmpeg = str(Path(sys.prefix).parent / tool)
         source = data / "合成 & 静音.mp4"
         subprocess.run([ffmpeg, "-nostdin", "-v", "error", "-f", "lavfi", "-i",
                         "testsrc2=size=378x216:rate=25:duration=10,"
