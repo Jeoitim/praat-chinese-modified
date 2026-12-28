@@ -3,6 +3,12 @@ name: Cross-platform build
 on:
   workflow_call:
     inputs:
+      target:
+        type: string
+        required: true
+      macos_runner:
+        type: string
+        default: macos-15
       ref:
         type: string
         required: true
@@ -14,12 +20,8 @@ env:
   PYTHONUTF8: '1'
 
 jobs:
-  media:
-    uses: ./.github/workflows/build-media.yml
-    with:
-      ref: ${{ inputs.ref }}
   windows:
-    needs: media
+    if: inputs.target == 'required'
     runs-on: windows-latest
     steps:
       - uses: astral-sh/setup-uv@v7
@@ -29,11 +31,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.ref }}
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: media-windows-*
-          path: build/media/windows
-          merge-multiple: true
       - uses: msys2/setup-msys2@v2
         with:
           msystem: CLANG64
@@ -58,7 +55,7 @@ jobs:
           python tests/chinese/run_menu_trust.py dist/PraatChineseModified/PraatChineseModified.exe
           export PRAAT_TEST_FFMPEG="$(cygpath -am dist/PraatChineseModified/runtime/x64/packages/share/ffpyplayer/ffmpeg/bin/ffmpeg.exe)"
           python tests/chinese/test_media_jobs.py
-          python tests/chinese/test_recorder.py
+          dist/PraatChineseModified/runtime/x64/python/python.exe -I -B tests/chinese/test_recorder.py
           dist/PraatChineseModified/runtime/x64/python/python.exe -I -B tests/chinese/test_studio.py dist/PraatChineseModified
           dist/PraatChineseModified/PraatChineseModified.exe --utf8 --FULL-TRUST --no-pref-files --pref-dir="$PWD/build/test-prefs" --run tests/chinese/compatibility.praat "$PWD/build/compatibility.txt"
           python tests/chinese/run_script_checks.py dist/PraatChineseModified/PraatChineseModified.exe
@@ -73,7 +70,7 @@ jobs:
           name: modified-Windows-x64
           path: dist/PraatChineseModified-Windows-x64.zip
   linux:
-    needs: media
+    if: inputs.target == 'required'
     runs-on: ubuntu-24.04
     steps:
       - uses: astral-sh/setup-uv@v7
@@ -83,11 +80,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.ref }}
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: media-linux-*
-          path: build/media/linux
-          merge-multiple: true
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -100,7 +92,7 @@ jobs:
           dist/PraatChineseModified/runtime/x64/python/bin/python3 -I -B tests/chinese/probe_media_runtime.py
           python3 tests/chinese/test_portability.py
           python3 tests/chinese/test_media_jobs.py
-          python3 tests/chinese/test_recorder.py
+          dist/PraatChineseModified/runtime/x64/python/bin/python3 -I -B tests/chinese/test_recorder.py
           python3 tests/chinese/run_script_checks.py dist/PraatChineseModified/PraatChineseModified
           python3 tests/chinese/run_analysis_regressions.py dist/PraatChineseModified/PraatChineseModified
           python3 tests/chinese/run_input_format_regressions.py dist/PraatChineseModified/PraatChineseModified
@@ -110,7 +102,8 @@ jobs:
           name: modified-Linux-x64
           path: dist/PraatChineseModified-Linux-x64.tar.gz
   macos:
-    runs-on: macos-15-intel
+    if: inputs.target == 'macos'
+    runs-on: ${{ inputs.macos_runner }}
     steps:
       - uses: astral-sh/setup-uv@v7
         with:
@@ -119,16 +112,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.ref }}
-      - name: Build shared FFmpeg for both architectures
-        run: |
-          command -v pkg-config || brew install pkgconf
-          command -v nasm || brew install nasm
-          for cpu in arm64 x64; do
-            python3 tools/build_media_cli.py macos "$cpu" > build-media.log 2>&1 || {
-              tail -100 build-media.log
-              exit 1
-            }
-          done
       - name: Build and verify macOS universal
         run: |
           set -euo pipefail
@@ -140,12 +123,12 @@ jobs:
           "$runtime/python/bin/python3" -I -B tests/chinese/probe_media_runtime.py
           python3 tests/chinese/test_portability.py
           python3 tests/chinese/test_media_jobs.py
-          python3 tests/chinese/test_recorder.py
+          "$runtime/python/bin/python3" -I -B tests/chinese/test_recorder.py
           python3 tests/chinese/run_script_checks.py dist/PraatChineseModified.app/Contents/MacOS/PraatChineseModified
           python3 tests/chinese/run_analysis_regressions.py dist/PraatChineseModified.app/Contents/MacOS/PraatChineseModified
           python3 tests/chinese/run_input_format_regressions.py dist/PraatChineseModified.app/Contents/MacOS/PraatChineseModified
           ditto -c -k --sequesterRsrc --keepParent dist/PraatChineseModified.app dist/PraatChineseModified-macOS-universal.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: modified-macOS-universal
+          name: optional-macOS-universal
           path: dist/PraatChineseModified-macOS-universal.zip

@@ -1,7 +1,8 @@
-"""Build FFmpeg once per ABI and bind both ffpyplayer and the CLI to that build."""
+"""Install pinned native FFmpeg files from Bytedeco. No Java, Conda or compilation."""
 import argparse
 import hashlib
 import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import platform
 import shutil
@@ -12,13 +13,14 @@ import zipfile
 TOOLS = Path(__file__).resolve().parent
 LOCK = TOOLS / "runtime/media-sources.txt"
 SOURCES = [line.split() for line in LOCK.read_text().splitlines() if line]
-WINDOWS_TOOLS = [
-    ("7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be",
-     "https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/"
-     "llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz"),
-    ("dddafbf0705a8cbe1f97c69680886ce147ed4d38f1d04e03523681298e081b0f",
-     "https://github.com/libsdl-org/SDL/releases/download/release-2.30.12/SDL2-devel-2.30.12-mingw.tar.gz"),
-]
+VERSION = "6.1.1-1.5.10"
+BASE = "https://repo.maven.apache.org/maven2/org/bytedeco/ffmpeg/" + VERSION
+NATIVE = {
+    ("windows", "x64"): ("windows-x86_64", "235553b704017b427acec6f5acb4a07983fdc0392b32f804fa87f220bc0ed307"),
+    ("linux", "x64"): ("linux-x86_64", "f4c864fa521fde7bce86440d2fff63153c2e23132b6f67d7b335e87893d1500e"),
+    ("macos", "arm64"): ("macosx-arm64", "db93cc12fb6e71de0b949677a545c415f783d6d673a433567055e3cfc408c94b"),
+    ("macos", "x64"): ("macosx-x86_64", "47503f060173b03828ae18273884b153e3e8954c8fca01608e2a074f6cda9c72"),
+}
 # Original dependency names embedded in ffpyplayer 4.5.4, retained for ABI-compatible 6.1.
 LIBRARIES = {
     "avdevice": "60.1.100", "avfilter": "9.3.100", "avformat": "60.3.100",
@@ -27,65 +29,47 @@ LIBRARIES = {
 }
 
 
-def fetch(folder, digest, url):
-    archive = folder / url.rsplit("/", 1)[-1]
+def fetch(folder, digest, url, name=None):
+    archive = folder / (name or url.rsplit("/", 1)[-1])
+    cache = os.environ.get("PRAAT_MEDIA_CACHE")
+    if cache and (Path(cache) / archive.name).is_file():
+        archive = Path(cache) / archive.name
     if not archive.exists():
         subprocess.run(["curl", "-fLsS", "--retry", "4", "--max-time", "300",
                         "-o", str(archive), url], check=True)
     if hashlib.sha256(archive.read_bytes()).hexdigest() != digest:
-        raise ValueError(f"Unexpected source archive checksum: {archive.name}")
+        raise ValueError(f"Unexpected archive checksum: {archive.name}")
     return archive
 
 
 def sources(destination):
-    with tempfile.TemporaryDirectory() as folder, zipfile.ZipFile(destination, "x") as bundle:
-        for entry in SOURCES:
-            path = fetch(Path(folder), *entry)
-            bundle.write(path, path.name)
-        for path in (LOCK, TOOLS / "build_media.sh", Path(__file__)):
-            bundle.write(path, str(path.resolve().relative_to(TOOLS.parent)))
+    with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(4) as pool:
+        paths = list(pool.map(lambda entry: fetch(Path(folder), *entry), SOURCES))
+        with zipfile.ZipFile(destination, "x") as bundle:
+            for path in paths:
+                bundle.write(path, path.name)
+            for path in (LOCK, LOCK.with_name("media-licenses.txt"), TOOLS / "build_media_cli.py",
+                         TOOLS.parent / "THIRD_PARTY_NOTICES.md"):
+                bundle.write(path, str(path.relative_to(TOOLS.parent)))
 
 
-def collect(work, target, dest):
-    dest.mkdir(parents=True, exist_ok=True)
-    out = work / "output"
-    if target == "windows":
-        for item in (out / "bin").iterdir():
-            if item.suffix in (".dll", ".exe"):
-                shutil.copy2(item, dest)
-        shutil.copy2(next(work.glob("SDL2-*/x86_64-w64-mingw32/bin/SDL2.dll")), dest)
-    else:
-        for lib, version in LIBRARIES.items():
-            major = version.split(".")[0]
-            name = f"lib{lib}.{major}.dylib" if target == "macos" else f"lib{lib}.so.{major}"
-            shutil.copy2(out / "lib" / name, dest)
-        for name in ("ffmpeg", "ffprobe"):
-            shutil.copy2(out / "bin" / name, dest)
-    licences = dest / "licenses"
-    licences.mkdir(exist_ok=True)
-    for pattern in ("ffmpeg-6.1.7/COPYING.GPLv2", "x264-*/COPYING", "lame-*/COPYING",
-                    "freetype-*/docs/FTL.TXT", "harfbuzz-*/COPYING"):
-        path, = work.glob(pattern)
-        shutil.copy2(path, licences / (pattern.split("-")[0] + ".txt"))
-    if target == "windows":
-        shutil.copy2(work / "zlib-1.3.1/README", licences / "zlib.txt")
-    shutil.copy2(LOCK, licences)
-
-
-def compile_media(target, arch, dest):
-    with tempfile.TemporaryDirectory(prefix="praat-av-") as name:
-        work = Path(name)
-        env = os.environ.copy()
-        entries = SOURCES[:5]
-        if target == "windows":
-            entries += [SOURCES[5], *WINDOWS_TOOLS]
-            env["PATH"] = str(work / "llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64/bin") + ":" + env["PATH"]
-        for entry in entries:
-            archive = fetch(work, *entry)
-            subprocess.run(["tar", "xf", archive.name], cwd=work, check=True)
-            archive.unlink()
-        subprocess.run(["bash", TOOLS / "build_media.sh", target, arch], env=env, cwd=work, check=True)
-        collect(work, target, dest)
+def unpack_native(target, arch, work):
+    platform_id, digest = NATIVE[target, arch]
+    url = f"{BASE}/ffmpeg-{VERSION}-{platform_id}-gpl.jar"
+    windows = target == "windows"
+    names = ["ffmpeg.exe", "ffprobe.exe"] if windows else ["ffmpeg", "ffprobe"]
+    for name, version in LIBRARIES.items():
+        major = version.split(".")[0]
+        names.append(f"{name}-{major}.dll" if windows else
+                     f"lib{name}.{major}.dylib" if target == "macos" else f"lib{name}.so.{major}")
+    with zipfile.ZipFile(fetch(work, digest, url)) as archive:
+        for name in names:
+            entry, = [item for item in archive.namelist() if item.endswith("/" + name)]
+            content = archive.read(entry)
+            if b"--enable-nonfree" in content:
+                raise ValueError(f"Non-redistributable FFmpeg: {name}")
+            (work / name).write_bytes(content)
+    return names
 
 
 def libraries(runtime, mac):
@@ -153,25 +137,19 @@ def install_unix(runtime, media, mac):
 def build_frontends(target, runtime):
     for arch in (["arm64", "x64"] if target == "macos" else ["x64"]):
         base = runtime.resolve() / arch
-        media = TOOLS.parent / "build/media" / target / arch
-        if not (media / "licenses/media-sources.txt").is_file():
+        shutil.copy2(LOCK, base / "media-sources.txt")
+        shutil.copy2(LOCK.with_name("media-licenses.txt"), base / "media-licenses.txt")
+        with tempfile.TemporaryDirectory(prefix="praat-media-") as folder:
+            media = Path(folder)
+            files = unpack_native(target, arch, media)
             if target == "windows":
-                raise RuntimeError("Build Windows media in Linux/WSL first: python3 tools/build_media_cli.py windows x64")
-            compile_media(target, arch, media)
-        if (media / "licenses/media-sources.txt").read_bytes() != LOCK.read_bytes():
-            raise ValueError("Rebuild media for the current lock file")
-        shutil.copytree(media / "licenses", base / "media-licenses")
-        if target == "windows":
-            parent = base / "packages/share/ffpyplayer"
-            folder = parent / "ffmpeg"
-            shutil.rmtree(folder)
-            (folder / "bin").mkdir(parents=True)
-            for item in media.iterdir():
-                if item.suffix in (".dll", ".exe"):
-                    shutil.copy2(item, folder / "bin")
-            shutil.copy2(media / "SDL2.dll", parent / "sdl/bin/SDL2.dll")
-        else:
-            install_unix(base, media, target == "macos")
+                dest = base / "packages/share/ffpyplayer/ffmpeg"
+                shutil.rmtree(dest)
+                (dest / "bin").mkdir(parents=True)
+                for name in files:
+                    shutil.copy2(media / name, dest / "bin")
+            else:
+                install_unix(base, media, target == "macos")
 
 
 def verify_frontend(resources):
@@ -184,11 +162,5 @@ def verify_frontend(resources):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("target", choices=("sources", "windows", "linux", "macos"))
-    parser.add_argument("arch_or_archive")
-    args = parser.parse_args()
-    if args.target == "sources":
-        sources(args.arch_or_archive)
-    else:
-        compile_media(args.target, args.arch_or_archive,
-                      TOOLS.parent / "build/media" / args.target / args.arch_or_archive)
+    parser.add_argument("archive")
+    sources(parser.parse_args().archive)

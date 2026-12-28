@@ -41,7 +41,7 @@ def probe():
         "encoders": lookup(codec.avcodec_find_encoder_by_name,
                            ["libx264", "aac", "pcm_s16le", "libmp3lame", "png"]),
         "filters": lookup(load("avfilter").avfilter_get_by_name,
-                          ["showinfo", "settb", "scale", "fps", "pad", "drawtext", "trim", "atrim", "adelay", "apad",
+                          ["showinfo", "settb", "scale", "fps", "pad", "movie", "overlay", "scale2ref", "trim", "atrim", "adelay", "apad",
                            "asetrate", "aresample", "asetpts", "setpts"]),
     }
 

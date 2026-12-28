@@ -81,7 +81,7 @@ def main():
             shutil.copy2(ROOT / "assets/tools/libwinpthread-1.dll", args.destination)
             shutil.copy2(ROOT / "tools/影音工作台.bat", args.destination)
             media = args.destination / "runtime/x64/packages/share/ffpyplayer/ffmpeg/bin"
-            for tool in ("ffmpeg.exe", "ffplay.exe"):
+            for tool in ("ffmpeg.exe", "ffprobe.exe"):
                 if not (media / tool).is_file():
                     raise FileNotFoundError(media / tool)
             subprocess.run([str(media / "ffmpeg.exe"), "-version"], check=True, stdout=subprocess.DEVNULL)

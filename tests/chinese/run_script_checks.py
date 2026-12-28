@@ -102,7 +102,7 @@ def main():
         checks = 'assert fileReadable(ffmpegExecutable$)\n'
         if executable.suffix.lower() == ".exe":
             assert not (executable.parent / "ffmpeg.exe").exists()
-            checks += 'assert fileReadable(ffplayExecutable$)\n'
+            assert not (executable.parent / "ffplay.exe").exists()
         checks += 'writeFileLine: "media-path.txt", ffmpegExecutable$\n'
         script.write_text(checks, encoding="utf-8")
         run(script)

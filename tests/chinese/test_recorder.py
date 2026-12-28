@@ -18,6 +18,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "assets/platform"))
 import recorder as rec
 
+packages = Path(sys.prefix).parent / "packages"
+if packages.is_dir():
+    sys.path.insert(0, str(packages))
+
 FF = os.environ.get("PRAAT_TEST_FFMPEG") or (
     str(ROOT / "assets/tools/ffmpeg.exe") if sys.platform == "win32" else shutil.which("ffmpeg"))
 

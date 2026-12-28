@@ -120,12 +120,20 @@ def video_filters(folder, text, font=None):
         font = Path(font) if font else system_font()
         if not font or not font.is_file():
             raise ValueError("未找到中文黑体，请选择字体或留空水印。")
-        (folder / "watermark.txt").write_text(text, encoding="utf-8")
-        # Keep user content and drive letters out of filter syntax.
-        shutil.copyfile(font, folder / "face.ttf")
-        filters.append("drawtext=fontfile=face.ttf:textfile=watermark.txt:expansion=none:"
-                       "fontcolor=white@0.58:shadowcolor=black@0.22:shadowx=1:shadowy=1:"
-                       "fontsize=max(14\\,h/32):x=max(8\\,w-tw-w/40):y=h-th-h/24")
+        # Rasterize once. Keep text and font paths out of FFmpeg filter syntax.
+        from PIL import Image, ImageDraw, ImageFont
+        if len(text) > 256:
+            raise ValueError("水印请限制在 256 个字符以内。")
+        face = ImageFont.truetype(str(font), 64)
+        left, top, right, bottom = face.getbbox(text)
+        canvas = Image.new("RGBA", (right - left + 6, bottom - top + 6))
+        draw = ImageDraw.Draw(canvas)
+        draw.text((4 - left, 4 - top), text, font=face, fill=(0, 0, 0, 56))
+        draw.text((1 - left, 1 - top), text, font=face, fill=(255, 255, 255, 148))
+        canvas.save(folder / "stamp.png")
+        filters[-1] += ("[base];movie=stamp.png:dec_threads=1[stamp];"
+                        "[stamp][base]scale2ref=w='min(iw*0.9,max(14,ih/32)*main_a)':h=-1[mark][bg];"
+                        "[bg][mark]overlay=x=W-w-W/40:y=H-h-H/24:repeatlast=1")
     return ",".join(filters)
 
 
