@@ -65,7 +65,8 @@ def main():
         shutil.copy2(args.executable, args.destination/name)
         if args.platform == "windows":
             for file in (ROOT/"assets/tools").iterdir():
-                if file.is_file():shutil.copy2(file,args.destination/file.name)
+                if file.name in ("ffmpeg.exe", "ffplay.exe", "libwinpthread-1.dll"):
+                    shutil.copy2(file, args.destination / file.name)
         else:
             (args.destination/name).chmod(0o755)
     print(f"Complete {args.platform} package: {args.destination}")

@@ -15,4 +15,4 @@ form 打开常用程序
         button 终端
         button 浏览器
 endform
-runSubprocess: pythonExecutable$, applicationDirectory$ + "/assets/platform/platform_tools.py", "application", string$(application)
+runSubprocess: toolsPython$, "-I", "-B", applicationDirectory$ + "/assets/platform/launcher.py", "application", dataDirectory$, string$(application)

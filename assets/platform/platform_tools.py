@@ -93,20 +93,26 @@ def run_capture(arguments):
         subprocess.run(args, cwd=temporary, check=True)
 
 
-def volume(kind, action, resources):
+def set_windows_volume(api, kind, action):
+    # pycaw returns a wrapped speaker and a raw microphone IMMDevice.
+    endpoint = (api.GetSpeakers() if kind == "playback"
+                else api.CreateDevice(api.GetMicrophone()))
+    if endpoint is None:
+        raise ValueError("找不到默认音频设备。")
+    endpoint.EndpointVolume.SetMasterVolumeLevelScalar(0.0 if action == 2 else 1.0, None)
+
+
+def volume(kind, action, resources=None):
     system = platform.system()
     action = int(float(action))
+    if action not in (1, 2, 3) or kind not in ("recording", "playback"):
+        raise ValueError("无效的音量操作。")
     if system == "Windows":
         if action == 1:
             os.startfile("ms-settings:sound")
         else:
-            name = ("调整播放音量" if kind == "playback" else "调整录音音量") + ("为0.exe" if action == 2 else "为100.exe")
-            path = Path(resources, name)
-            if not path.is_file():
-                path = Path(resources, "assets", "tools", name)
-            if not path.is_file():
-                raise ValueError("Windows 音量辅助工具缺失，请检查完整资源包。")
-            subprocess.Popen([str(path)])
+            from pycaw.utils import AudioUtilities
+            set_windows_volume(AudioUtilities, kind, action)
     elif system == "Darwin":
         if action == 1:
             subprocess.run(["open", "x-apple.systempreferences:com.apple.Sound-Settings.extension"], check=True)

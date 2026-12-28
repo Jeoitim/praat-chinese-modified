@@ -13,4 +13,4 @@ form 调整系统音量
         button 静音
         button 最大音量
 endform
-runSubprocess: pythonExecutable$, applicationDirectory$ + "/assets/platform/platform_tools.py", "volume", "recording", string$(action), applicationDirectory$
+runSubprocess: toolsPython$, "-I", "-B", applicationDirectory$ + "/assets/platform/launcher.py", "volume", dataDirectory$, "recording", string$(action), applicationDirectory$

@@ -50,6 +50,16 @@ class PortabilityTests(unittest.TestCase):
             self.assertNotRegex(code, r"(?i)[a-z]:[\\/]|Save as Windows metafile|\.emf|\.bat|\\scrpt", script.name)
             self.assertNotRegex(code, r"'[\w]+\$'\\", script.name)
 
+    def test_volume_actions_with_mock_endpoints(self):
+        from unittest.mock import Mock
+        api = Mock()
+        tools.set_windows_volume(api, "playback", 2)
+        api.GetSpeakers().EndpointVolume.SetMasterVolumeLevelScalar.assert_called_once_with(0.0, None)
+        api.GetMicrophone.assert_not_called()
+        tools.set_windows_volume(api, "recording", 3)
+        api.CreateDevice.assert_called_once_with(api.GetMicrophone())
+        api.CreateDevice.return_value.EndpointVolume.SetMasterVolumeLevelScalar.assert_called_once_with(1.0, None)
+
     def test_analysis_scripts_use_portable_data_and_current_functions(self):
         for script in (ROOT / "assets/legacy").glob("*.praat"):
             code = "\n".join(line for line in script.read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("#"))
