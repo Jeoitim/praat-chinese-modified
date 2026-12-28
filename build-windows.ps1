@@ -45,6 +45,6 @@ try {
         Copy-Item -LiteralPath $readmeImage -Destination $imageDestination -Force
     }
     if (Test-Path -LiteralPath 'assets/tools') {
-        Get-ChildItem -LiteralPath 'assets/tools' -File | Where-Object { $_.Name -in @('ffmpeg.exe','ffplay.exe','libwinpthread-1.dll') } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $packageDirectory -Force }
+        Get-ChildItem -LiteralPath 'assets/tools' -File | Where-Object { $_.Name -in @('ffmpeg.exe','libwinpthread-1.dll') } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $packageDirectory -Force }
     }
 } finally { Pop-Location }

@@ -82,7 +82,8 @@ class Studio(ct.CTk):
               compound="left").pack(padx=22, pady=(31, 32), fill="x")
         self.content = ct.CTkFrame(self, fg_color=WHITE)
         self.content.pack(fill="both", expand=True, padx=32, pady=(24, 18))
-        self.pages = {"录制": Capture, "系统音量": Volume}
+        from editor import Editor, Batch
+        self.pages = {"录制": Capture, "播放与剪辑": Editor, "批量处理": Batch, "系统音量": Volume}
         self.nav = {}
         for name in self.pages:
             b = button(side, "   " + name, lambda n=name: self.switch(n), anchor="w")

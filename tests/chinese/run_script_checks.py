@@ -110,15 +110,15 @@ def main():
         media.mkdir()
         subprocess.run([ffmpeg, "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=5:duration=1",
                         "-f", "lavfi", "-i", "sine=frequency=200:duration=1", "-c:v", "mpeg4", "-c:a", "aac", "-shortest", str(media/"原始 视频.mp4")],check=True)
-        run(ROOT / "assets/legacy/z.praat", media)
-        assert (data/"原始 视频.wav").is_file()
-        run(ROOT / "assets/legacy/y.praat", media)
-        assert (data/"new原始 视频.mp4").is_file()
-        converted = base / "convert"
-        converted.mkdir()
-        shutil.copyfile(data/"原始 视频.wav", converted/"声音 & 空格.wav")
-        run(ROOT / "assets/legacy/ca.praat", converted, "wav", "flac")
-        assert (data/"声音 & 空格.flac").is_file()
+        import sys
+        sys.path.insert(0, str(ROOT / "assets/platform"))
+        import media_jobs
+        original = media / "原始 视频.mp4"
+        wav, = media_jobs.process(ffmpeg, original, base, "提取全部音轨", "wav")
+        muted, = media_jobs.process(ffmpeg, original, base, "移除声音", "mkv")
+        assert not media_jobs.inspect(ffmpeg, muted).tracks
+        converted, = media_jobs.process(ffmpeg, wav, base, "转换格式", "flac")
+        assert converted.is_file()
         print(json.dumps({"script_control_structure_checked": len(tested), "data_workflows": ["character extraction", "character frequency", "phonological query"],
                           "native_workflows": ["numerical helpers", "IPA table", "PNG/PDF", "relative/absolute T-value averaging"], "media_workflows": ["extract audio", "remove audio", "convert"],
                           "hardware_tested": False}, ensure_ascii=False, indent=2))

@@ -40,7 +40,7 @@ class PortabilityTests(unittest.TestCase):
 
     def test_all_supplied_scripts_have_no_windows_shell_or_absolute_deployment(self):
         scripts = list((ROOT / "assets/legacy").glob("*.praat"))
-        self.assertEqual(len(scripts), 86)
+        self.assertEqual(len(scripts), 81)
         for script in scripts:
             code = "\n".join(line for line in script.read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("#"))
             self.assertNotRegex(code, r"(?im)^\s*(?:nocheck\s+)?(?:system\s|runSystem\s*[:(])", script.name)
