@@ -1,0 +1,40 @@
+name: Check macOS media
+on:
+  push:
+    branches: [codex/jeoitim-3-media]
+    paths: ['tools/build_media*', '.github/workflows/media-mac-check.yml']
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.7"
+          enable-cache: false
+      - run: |
+          command -v pkg-config || brew install pkgconf
+          command -v nasm || brew install nasm
+          python3 tools/build_media_cli.py macos ${{ matrix.arch }} >build-media.log 2>&1 || { tail -80 build-media.log; exit 1; }
+          file build/media/macos/*/ffmpeg
+          otool -L build/media/macos/*/ffmpeg
+      - run: |
+          python3 tools/bundle_runtime.py macos build/test
+          cd build/test/runtime/${{ matrix.arch }}
+          PYTHONPATH=../../../../tools python3 -c 'from build_media_cli import *; install_unix(Path.cwd(),Path("../../../media/macos/${{ matrix.arch }}"),True)'
+          for f in bin/* packages/ffpyplayer/.dylibs/libav*.dylib packages/ffpyplayer/.dylibs/libsw*.dylib packages/ffpyplayer/.dylibs/libpost*.dylib; do
+            codesign --force --sign - "$f"
+            otool -L "$f" | head -5
+          done
+      - if: matrix.arch == 'x64'
+        run: |
+          export PRAAT_TEST_FFMPEG="$PWD/build/test/runtime/x64/bin/ffmpeg"
+          build/test/runtime/x64/python/bin/python3 -I -B tests/chinese/probe_media_runtime.py
+          python3 tests/chinese/test_recorder.py
+          python3 tests/chinese/test_media_jobs.py

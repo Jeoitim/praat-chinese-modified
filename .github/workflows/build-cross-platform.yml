@@ -110,7 +110,7 @@ jobs:
           name: modified-Linux-x64
           path: dist/PraatChineseModified-Linux-x64.tar.gz
   macos:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: astral-sh/setup-uv@v7
         with:
