@@ -72,6 +72,7 @@ class Studio(ct.CTk):
         self.minsize(810, 635)
         self.data, self.ffmpeg = data, ffmpeg
         self.busy = False
+        self.close_after_save = False
         self.events = Queue()
         self.page = None
         self.audio_choices = None
@@ -126,6 +127,9 @@ class Studio(ct.CTk):
             for b in self.nav.values():
                 b.configure(state="normal")
             callback(result)
+            if self.close_after_save:
+                self.close_after_save = False
+                self.after_idle(self.close)
 
         def task():
             try:
@@ -143,13 +147,18 @@ class Studio(ct.CTk):
                 callback(*args)
         except Empty:
             pass
-        self.after(50, self.poll)
+        finally:
+            self.after(50, self.poll)
 
     def close(self):
         if self.busy:
             if isinstance(self.page, Capture) and self.page.stop is not None:
                 if messagebox.askyesno("录制中", "停止并保存本次录制？", parent=self):
-                    self.page.finish()
+                    if not self.busy:
+                        self.close()
+                    elif self.page.stop is not None:
+                        self.close_after_save = True
+                        self.page.finish()
             else:
                 messagebox.showinfo("正在处理", "请等待当前操作结束。", parent=self)
             return
@@ -416,7 +425,10 @@ class Capture(Page):
                     image = Image.frombytes("RGB", recorder.PREVIEW_SIZE, frame)
                     if self.preview_image is None:
                         self.preview_image = ct.CTkImage(light_image=image, size=recorder.PREVIEW_SIZE)
-                        self.monitor.configure(text="", image=self.preview_image)
+                        # Destroy this widget before releasing its Tk image. CTkLabel's
+                        # image=None leaves a stale image name in its internal label.
+                        self.preview_label = ct.CTkLabel(self.monitor, text="", image=self.preview_image)
+                        self.preview_label.place(relx=0.5, rely=0.5, anchor="center")
                     else:
                         self.preview_image.configure(light_image=image)
             self.tick_id = self.after(60 if self.meter else 100, self.tick)
@@ -428,10 +440,13 @@ class Capture(Page):
             self.tick_id = None
         self.level.update_level()
         if self.preview_image is not None:
-            self.monitor.configure(image=None, text="画面预览\n开始录制后显示")
+            self.preview_label.destroy()
+            self.preview_label = None
             self.preview_image = None
 
     def finish(self):
+        if self.stop is None:
+            return
         self.stop.set()
         self.stop_timer()
         self.status.configure(text="正在保存…", text_color=DIM)

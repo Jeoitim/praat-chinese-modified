@@ -87,12 +87,14 @@ with tempfile.TemporaryDirectory(prefix="界面 & ") as folder:
             assert not view.monitor.winfo_manager()
             view.mode.set("屏幕")
             view.mode_changed("屏幕")
-            view.toggle()
-            wait(app, lambda: view.preview_image is not None)
-            assert view.preview_image.cget("light_image").getpixel((0, 0)) == (25, 95, 180)
-            view.toggle()
-            wait(app, lambda: not app.busy)
-            assert view.preview is view.preview_image is None
+            for _ in range(5):
+                view.toggle()
+                wait(app, lambda: view.preview_image is not None)
+                assert view.preview_image.cget("light_image").getpixel((0, 0)) == (25, 95, 180)
+                view.toggle()
+                wait(app, lambda: not app.busy)
+                assert view.preview is view.preview_image is None
+                assert not errors, errors
         app.last_recording = audio_path
         app.switch("播放与剪辑")
         player = Mock()

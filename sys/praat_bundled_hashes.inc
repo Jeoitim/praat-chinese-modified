@@ -90,6 +90,6 @@ static constexpr BundledFile helpers [] = {
     { "platform/media_jobs.py", "57415e988bef8b93fab8ef1922a85b600f1410e4fc1bd5e315feee20638ef8c1", false },
     { "platform/platform_tools.py", "70c4d4c6031b0b64822b2faf18af24e643e37f4ace3575d37cd06559dd8215f3", false },
     { "platform/recorder.py", "d7420d9912688834c3b0dc8156963cd62062a5297fc38b4386c7dc9443ab491b", false },
-    { "platform/studio.py", "1f93bd59c26934a1512f958b94d0a29a3a9018a22bc0661136c09b4b3f3244a9", false },
+    { "platform/studio.py", "af37e09a958744d711452668dfe8c311c10057fd03411686468a9851d83a29a8", false },
     { "platform/word_tools.py", "04226adbffb6808470115a3b3ac43ecc3bb97b8c0da0baacb767b2e696f4faaa", false },
 };
