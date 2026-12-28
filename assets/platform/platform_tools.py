@@ -7,90 +7,6 @@ import platform
 import shutil
 import subprocess
 import sys
-import tempfile
-from pathlib import Path
-
-
-def executable(name):
-    found = shutil.which(name)
-    if not found:
-        raise RuntimeError(f"找不到 {name}，请先安装或配置可执行程序路径。")
-    return found
-
-
-def capture_arguments(system, mode, ffmpeg, output, duration, video, mic, audio):
-    duration = float(duration)
-    if duration <= 0:
-        raise ValueError("录制时长必须大于零。")
-    dual = mode.endswith("-mix")
-    camera = mode == "camera-mix"
-    args = [ffmpeg, "-nostdin", "-n"]
-    if system == "Windows":
-        if mic == "default" or (dual and audio == "default"):
-            raise ValueError("Windows 录制需要填写 DirectShow 设备名称，请先查看设备列表。")
-        if camera:
-            if video == "auto":
-                raise ValueError("请填写摄像头的 DirectShow 名称。")
-            args += ["-thread_queue_size", "1024", "-f", "dshow", "-i", "video=" + video]
-        else:
-            args += ["-f", "gdigrab", "-framerate", "25", "-i", "desktop"]
-        args += ["-thread_queue_size", "1024", "-f", "dshow", "-i", "audio=" + mic]
-        if dual:
-            args += ["-thread_queue_size", "1024", "-f", "dshow", "-i", "audio=" + audio]
-    elif system == "Darwin":
-        if video == "auto":
-            raise ValueError("macOS 请填写 AVFoundation 视频设备索引；屏幕和摄像头有各自索引。")
-        if mic == "default":
-            mic = "0"
-        args += ["-f", "avfoundation", "-framerate", "25", "-i", video + ":none"]
-        args += ["-f", "avfoundation", "-i", "none:" + mic]
-        if dual:
-            if audio == "default":
-                raise ValueError("macOS 系统声音需要虚拟回环音频设备，请填写其 AVFoundation 索引。")
-            args += ["-f", "avfoundation", "-i", "none:" + audio]
-    elif system == "Linux":
-        if camera:
-            args += ["-f", "v4l2", "-framerate", "25", "-i", "/dev/video0" if video == "auto" else video]
-        else:
-            display = os.environ.get("DISPLAY", "") if video == "auto" else video
-            if not display:
-                raise ValueError("屏幕录制需要 X11 DISPLAY；Wayland 原生桌面请使用系统录屏工具。")
-            if os.environ.get("XDG_SESSION_TYPE") == "wayland" and video == "auto":
-                raise ValueError("当前为 Wayland 会话，X11 录制不能保证捕获完整桌面。请使用系统录屏工具。")
-            args += ["-f", "x11grab", "-framerate", "25", "-i", display]
-        args += ["-thread_queue_size", "1024", "-f", "pulse", "-i", mic]
-        if dual:
-            if audio == "default":
-                raise ValueError("系统声音请填写 PulseAudio/PipeWire 的 monitor 源，不能再次使用默认麦克风。")
-            args += ["-thread_queue_size", "1024", "-f", "pulse", "-i", audio]
-    else:
-        raise ValueError("当前平台尚无录像设备适配。")
-    args += ["-map", "0:v:0"]
-    if dual:
-        args += ["-filter_complex", "[1:a][2:a]amix=inputs=2:duration=first:dropout_transition=2[a]", "-map", "[a]"]
-    else:
-        args += ["-map", "1:a:0"]
-    return args + ["-t", str(duration), "-pix_fmt", "yuv420p", output]
-
-
-def run_capture(arguments):
-    mode, ffmpeg, output, duration, video, mic, audio, text, color, size = arguments
-    executable(ffmpeg)
-    if Path(output).exists():
-        raise ValueError("输出文件已存在，请换一个文件名。")
-    args = capture_arguments(platform.system(), mode, ffmpeg, output, duration, video, mic, audio)
-    with tempfile.TemporaryDirectory(prefix="praat_capture_") as temporary:
-        if text:
-            # Only generated filenames enter filter syntax; watermark content is data.
-            font_size = int(float(size))
-            if not 1 <= font_size <= 500:
-                raise ValueError("水印字号须在 1 至 500 之间。")
-            if not color.isalpha() and not (color.startswith("#") and all(c in "0123456789abcdefABCDEF" for c in color[1:])):
-                raise ValueError("水印颜色须为颜色名称或十六进制色值。")
-            Path(temporary, "watermark.txt").write_text(text, encoding="utf-8")
-            # Run in the temporary folder so Windows drive letters need no FFmpeg escaping.
-            args[-1:-1] = ["-vf", f"drawtext=textfile=watermark.txt:expansion=none:fontcolor={color}:fontsize={font_size}:x=50:y=50"]
-        subprocess.run(args, cwd=temporary, check=True)
 
 
 def set_windows_volume(api, kind, action):
@@ -169,9 +85,7 @@ def application(number):
 
 def main():
     operation, *args = sys.argv[1:]
-    if operation == "capture":
-        run_capture(args)
-    elif operation == "volume":
+    if operation == "volume":
         volume(*args)
     elif operation == "application":
         application(*args)

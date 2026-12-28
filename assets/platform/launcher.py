@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import warnings
+import time
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -53,7 +54,34 @@ def load_ui(data):
 
 def main(operation, directory, *args):
     data = configure(directory)
-    if operation == "check":
+    if operation == "open":
+        # Release Praat as soon as the window is ready, without inheriting its pipes.
+        with tempfile.TemporaryDirectory(dir=data / ".tmp") as ticket:
+            ready = Path(ticket) / "ready"
+            proc = subprocess.Popen([sys.executable, "-I", "-B", __file__, "studio", str(data),
+                                     args[0], str(ready)], stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            for _ in range(400):
+                if ready.exists():
+                    return
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.05)
+            if proc.poll() is None:
+                proc.terminate()
+                proc.wait()
+            raise RuntimeError("无法打开影音工作台，请检查图形环境与内置 Python。")
+    elif operation == "studio":
+        load_ui(data)
+        from studio import Studio
+        window = Studio(data, args[0])
+        window.update_idletasks()
+        if len(args) > 1:
+            Path(args[1]).touch()
+        window.after_idle(window.page.refresh)
+        window.mainloop()
+    elif operation == "check":
         customtkinter = load_ui(data)
         import capture_system_or_process_audio
         import jieba.posseg

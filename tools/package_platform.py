@@ -23,7 +23,7 @@ def copy_resources(target):
         destination = target / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, destination)
-    assert len(list((target / "assets/legacy").glob("*.praat"))) == 91
+    assert len(list((target / "assets/legacy").glob("*.praat"))) == 86
 
 
 def main():

@@ -1,0 +1,361 @@
+"""Praat 影音工作台 · jeoitim. Based on Bei tools by 贝先明、向柠."""
+from pathlib import Path
+import platform
+from queue import Empty, Queue
+import sys
+import threading
+import time
+from tkinter import filedialog, messagebox
+
+import customtkinter as ct
+from PIL import Image
+
+import recorder
+import platform_tools
+
+INK = "#172133"
+DIM = "#59687D"
+LINE = "#DFE5EB"
+SOFT = "#F3F6FA"
+BLUE = "#2059CA"
+RED = "#D33446"
+WHITE = "#FFFFFF"
+FAMILY = {"Windows": "Microsoft YaHei UI", "Darwin": "PingFang SC"}.get(platform.system(), "sans-serif")
+OFF = "关闭"
+MODES = {"屏幕": "screen", "摄像头": "camera", "仅声音": "audio"}
+
+
+def font(size=14, bold=False):
+    return ct.CTkFont(family=FAMILY, size=size, weight="bold" if bold else "normal")
+
+
+def label(parent, text, size=14, color=INK, bold=False, **kwargs):
+    return ct.CTkLabel(parent, text=text, text_color=color, font=font(size, bold), anchor="w", **kwargs)
+
+
+def button(parent, text, command, primary=False, **kwargs):
+    return ct.CTkButton(parent, text=text, command=command, font=font(14, True), corner_radius=9,
+                        height=38, fg_color=BLUE if primary else SOFT,
+                        hover_color="#164BAF" if primary else "#E7EDF6",
+                        text_color=WHITE if primary else INK, **kwargs)
+
+
+def choice(parent, values, command=None):
+    return ct.CTkOptionMenu(parent, values=values, command=command, fg_color=SOFT,
+                            button_color=SOFT, button_hover_color=LINE, text_color=INK,
+                            dropdown_fg_color=WHITE, dropdown_text_color=INK, font=font(),
+                            dropdown_font=font(), corner_radius=9, height=38, dynamic_resizing=False)
+
+
+def entry(parent, hint):
+    return ct.CTkEntry(parent, border_width=1, border_color=LINE, corner_radius=9, height=38,
+                       font=font(), text_color=INK, fg_color=WHITE, placeholder_text=hint)
+
+
+def row(parent):
+    box = ct.CTkFrame(parent, fg_color="transparent")
+    box.pack(fill="x", pady=6)
+    return box
+
+
+def timecode(seconds):
+    seconds = max(0, int(seconds))
+    return f"{seconds // 3600:02}:{seconds // 60 % 60:02}:{seconds % 60:02}"
+
+
+class Studio(ct.CTk):
+    def __init__(self, data, ffmpeg):
+        super().__init__(fg_color=WHITE)
+        self.title("影音工作台 · Praat 修改版")
+        self.geometry("940x660")
+        self.minsize(800, 605)
+        self.data, self.ffmpeg = data, ffmpeg
+        self.busy = False
+        self.events = Queue()
+        self.page = None
+        self.protocol("WM_DELETE_WINDOW", self.close)
+        side = ct.CTkFrame(self, width=184, fg_color="#F6F8FB", corner_radius=0)
+        side.pack(side="left", fill="y")
+        side.pack_propagate(False)
+        logo = Image.open(Path(__file__).resolve().parents[1] / "icon.png")
+        label(side, "  Praat", 21, bold=True, image=ct.CTkImage(logo, size=(34, 34)),
+              compound="left").pack(padx=22, pady=(31, 32), fill="x")
+        self.content = ct.CTkFrame(self, fg_color=WHITE)
+        self.content.pack(fill="both", expand=True, padx=32, pady=(24, 18))
+        self.pages = {"录制": Capture, "系统音量": Volume}
+        self.nav = {}
+        for name in self.pages:
+            b = button(side, "   " + name, lambda n=name: self.switch(n), anchor="w")
+            b.pack(fill="x", padx=12, pady=3)
+            self.nav[name] = b
+        label(side, "影音工作台", 13, color=DIM).pack(side="bottom", padx=24, pady=22, fill="x")
+        self.switch("录制")
+        self.after(50, self.poll)
+
+    def switch(self, name):
+        if self.busy:
+            return
+        if self.page:
+            self.page.leave()
+            self.page.destroy()
+        for key, b in self.nav.items():
+            b.configure(fg_color="#E5EDFF" if key == name else "transparent",
+                        text_color=BLUE if key == name else DIM)
+        self.page = self.pages[name](self)
+        self.page.pack(fill="both", expand=True)
+
+    def run(self, work, done, failed):
+        if self.busy:
+            return
+        self.busy = True
+        for b in self.nav.values():
+            b.configure(state="disabled")
+
+        def finish(callback, result):
+            self.busy = False
+            for b in self.nav.values():
+                b.configure(state="normal")
+            callback(result)
+
+        def task():
+            try:
+                result = work()
+            except Exception as error:
+                self.events.put((finish, (failed, str(error))))
+            else:
+                self.events.put((finish, (done, result)))
+        threading.Thread(target=task, daemon=True).start()
+
+    def poll(self):
+        try:
+            while True:
+                callback, args = self.events.get_nowait()
+                callback(*args)
+        except Empty:
+            pass
+        self.after(50, self.poll)
+
+    def close(self):
+        if self.busy:
+            if isinstance(self.page, Capture) and self.page.stop is not None:
+                if messagebox.askyesno("录制中", "停止并保存本次录制？", parent=self):
+                    self.page.finish()
+            else:
+                messagebox.showinfo("正在处理", "请等待当前操作结束。", parent=self)
+            return
+        self.page.leave()
+        self.destroy()
+
+
+class Page(ct.CTkFrame):
+    def __init__(self, app, title, subtitle):
+        super().__init__(app.content, fg_color=WHITE)
+        self.app = app
+        label(self, title, 25, bold=True).pack(fill="x")
+        label(self, subtitle, 13, color=DIM).pack(fill="x", pady=(3, 12))
+
+    def leave(self):
+        pass
+
+    def error(self, message):
+        messagebox.showerror("未能完成操作", message, parent=self.app)
+
+
+class Capture(Page):
+    def __init__(self, app):
+        super().__init__(app, "录制", "选择画面和声音来源，点击停止后保存。")
+        self.stop = self.start = None
+        self.font_file = None
+        self.devices = [{}, {}, {}]
+        self.mode = ct.CTkSegmentedButton(self, values=list(MODES), command=self.select_mode,
+                                           font=font(14, True), height=42, selected_color=BLUE,
+                                           unselected_color=SOFT, unselected_hover_color=LINE,
+                                           fg_color=SOFT, text_color=INK, selected_hover_color=BLUE)
+        self.mode.pack(fill="x", pady=(0, 12))
+        self.mode.configure(selected_color="#CFDFFF", selected_hover_color="#C2D6FF")
+        self.mode.set("屏幕")
+        head = row(self)
+        label(head, "输入设备", 16, bold=True).pack(side="left")
+        self.refresh_button = button(head, "刷新设备", self.refresh, width=96)
+        self.refresh_button.pack(side="right")
+        self.boxes = []
+        for title in ("画面", "麦克风", "系统声音"):
+            line = row(self)
+            label(line, title, width=100).pack(side="left")
+            box = choice(line, [OFF])
+            box.pack(fill="x", expand=True)
+            self.boxes.append(box)
+        self.mark_row = row(self)
+        label(self.mark_row, "水印", width=100).pack(side="left")
+        self.font_button = button(self.mark_row, "选择字体", self.pick_font, width=96)
+        self.font_button.pack(side="right", padx=(10, 0))
+        self.mark = entry(self.mark_row, "留空不添加 · 右下角半透明黑体")
+        self.mark.pack(fill="x", expand=True)
+        foot = ct.CTkFrame(self, fg_color=SOFT, corner_radius=15)
+        foot.pack(side="bottom", fill="x", pady=(12, 4))
+        self.action = button(foot, "开始录制", self.toggle, True)
+        self.action.pack(side="right", padx=18)
+        self.clock = label(foot, "00:00:00", 24, bold=True)
+        self.clock.pack(anchor="w", padx=18, pady=(14, 0))
+        self.status = label(foot, "准备就绪", 13, color=DIM)
+        self.status.pack(anchor="w", padx=18, pady=(0, 10))
+        self.hint = label(self, "点击“刷新设备”列出声音输入与播放设备。", 13, color=DIM,
+                          wraplength=520, justify="left")
+        self.hint.pack(fill="x", pady=4)
+        self.mode_changed("屏幕")
+
+    def select_mode(self, mode):
+        self.mode_changed(mode)
+        if mode == "摄像头" and not self.devices[0]:
+            self.refresh()
+
+    def mode_changed(self, mode):
+        camera = mode == "摄像头" or (mode == "屏幕" and sys.platform == "darwin")
+        box = self.boxes[0]
+        values = ["请选择设备", *self.devices[0]] if camera else [OFF if mode == "仅声音" else "整个桌面"]
+        box.configure(values=values, state="normal" if camera else "disabled")
+        box.set(values[0])
+        for item in (self.mark, self.font_button):
+            item.configure(state="disabled" if mode == "仅声音" else "normal")
+
+    def pick_font(self):
+        path = filedialog.askopenfilename(parent=self.app, title="选择水印字体",
+                                          filetypes=[("字体", "*.ttf *.ttc *.otf")])
+        if path:
+            self.font_file = path
+            self.hint.configure(text="水印字体 · " + Path(path).name)
+
+    def refresh(self):
+        if self.app.busy:
+            return
+        self.hint.configure(text="正在读取设备列表…")
+        self.refresh_button.configure(state="disabled")
+        self.mode.configure(state="disabled")
+        want_video = self.mode.get() == "摄像头" or sys.platform == "darwin"
+
+        def scan():
+            import capture_system_or_process_audio as api
+            choices = [{}, {}, {}]
+            issues = []
+            if want_video:
+                try:
+                    for i, d in enumerate(recorder.cameras(self.app.ffmpeg, platform.system()), 1):
+                        choices[0][f"{i}  {d.label}"] = d
+                except Exception:
+                    issues.append("无法列出画面设备")
+            for index, kind in [(1, "麦克风"), (2, "系统声音")]:
+                try:
+                    choices[index] = recorder.audio_devices(api, index == 2)
+                except Exception:
+                    pass
+                if not choices[index]:
+                    issues.append("未找到" + kind)
+            return choices, issues
+
+        def update(result):
+            self.mode.configure(state="normal")
+            self.refresh_button.configure(state="normal")
+            self.devices, issues = result
+            self.mode_changed(self.mode.get())
+            for box, values in zip(self.boxes[1:], self.devices[1:]):
+                box.configure(values=[OFF, *values])
+                box.set(OFF)
+            self.hint.configure(text="，".join(issues) or "请选择要录制的设备。系统声音包括所选设备的通知声。")
+
+        def failure(message):
+            self.mode.configure(state="normal")
+            self.refresh_button.configure(state="normal")
+            self.hint.configure(text="设备列表读取失败。")
+            self.error(message)
+        self.app.run(scan, update, failure)
+
+    def toggle(self):
+        if self.stop is not None:
+            self.finish()
+            return
+        if self.app.busy:
+            return
+        mode = MODES[self.mode.get()]
+        camera, mic, system = [items.get(box.get()) for box, items in zip(self.boxes, self.devices)]
+        if mode != "audio" and (mode == "camera" or sys.platform == "darwin") and not camera:
+            self.error("请刷新设备并选择画面来源。")
+            return
+        targets = [dev for dev in (mic, system) if dev is not None]
+        if not targets and mode == "audio":
+            self.error("请刷新设备，选择麦克风或系统声音。")
+            return
+        if not targets and not messagebox.askyesno("无声录像", "两个声音来源都已关闭。继续录制无声视频？", parent=self.app):
+            return
+        ext = ".wav" if mode == "audio" else ".mp4"
+        path = filedialog.asksaveasfilename(parent=self.app, title="保存录制",
+                                             initialdir=str(self.app.data), defaultextension=ext,
+                                             initialfile=time.strftime("录制-%Y%m%d-%H%M%S") + ext,
+                                             filetypes=[("录制文件", "*" + ext)])
+        if not path:
+            return
+        text = self.mark.get()
+        self.stop = threading.Event()
+        self.clock.configure(text="00:00:00")
+        self.status.configure(text="正在打开所选设备…")
+        self.action.configure(text="停止并保存", fg_color=RED, hover_color="#BD2440")
+        self.hint.configure(text=Path(path).name)
+        for item in (*self.boxes, self.refresh_button, self.mark, self.mode, self.font_button):
+            item.configure(state="disabled")
+
+        def notify(state):
+            self.app.events.put((self.transition, (state,)))
+
+        self.app.run(lambda: recorder.record(self.app.data, self.app.ffmpeg, path, mode, camera, targets,
+                                            text, self.font_file, self.stop, notify),
+                     lambda _: self.reset(path), lambda error: self.reset(None, error))
+
+    def transition(self, state):
+        if state == "recording" and not self.stop.is_set():
+            self.start = time.monotonic()
+            self.status.configure(text="正在录制", text_color=RED)
+            self.tick()
+        else:
+            self.finish()
+
+    def tick(self):
+        if self.start is not None:
+            self.clock.configure(text=timecode(time.monotonic() - self.start))
+            self.after(250, self.tick)
+
+    def finish(self):
+        self.stop.set()
+        self.start = None
+        self.status.configure(text="正在保存…", text_color=DIM)
+        self.action.configure(state="disabled")
+
+    def reset(self, path, error=None):
+        self.stop = self.start = None
+        self.status.configure(text="已保存" if path else "未保存", text_color=DIM)
+        self.action.configure(text="开始录制", fg_color=BLUE, hover_color="#164BAF", state="normal")
+        for item in (*self.boxes[1:], self.mode, self.refresh_button):
+            item.configure(state="normal")
+        selected = self.boxes[0].get()
+        self.mode_changed(self.mode.get())
+        self.boxes[0].set(selected)
+        self.hint.configure(text=path or "请检查输入和保存位置。")
+        if error:
+            self.error(error)
+
+
+class Volume(Page):
+    def __init__(self, app):
+        super().__init__(app, "系统音量", "仅在确认后更改系统默认设备的音量。录制不会改变音量。")
+        for name, kind in (("播放音量", "playback"), ("录音音量", "recording")):
+            label(self, name, 17, bold=True).pack(fill="x", pady=(24, 6))
+            controls = row(self)
+            for i, text in enumerate(("打开系统设置", "设为 0%", "设为 100%"), 1):
+                button(controls, text, lambda a=i, k=kind: self.change(k, a)).pack(side="left", padx=(0, 10))
+
+    def change(self, kind, action):
+        if action != 1 and not messagebox.askyesno("确认更改系统音量", "确定将默认设备音量设为"
+                                                   + (" 0%？" if action == 2 else " 100%？"), parent=self.app):
+            return
+        try:
+            platform_tools.volume(kind, action)
+        except Exception:
+            self.error("无法操作系统音量，请检查默认设备与系统音频组件。")

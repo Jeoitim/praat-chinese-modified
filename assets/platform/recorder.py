@@ -246,6 +246,8 @@ def record(data, ffmpeg, output, source, camera, targets, text, font, stop, noti
                               *inputs(platform.system(), source, camera, os.environ),
                               "-an", "-vf", video_filters(folder, text, font), "-c:v", "libx264",
                               "-preset", "veryfast", "-tune", "zerolatency", "-pix_fmt", "yuv420p", "video.mkv"]
+            if stop.is_set():
+                raise ValueError("已取消录制。")
             with ExitStack() as stack:
                 if targets:
                     audio = stack.enter_context(wave.open(str(folder / "audio.wav"), "wb"))
