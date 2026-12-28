@@ -157,6 +157,7 @@ def consume(stream, audio, stop, on_data, clock=time.monotonic, meter=None):
             raise ValueError("声音输入已断开，请检查设备和共享模式。")
         if outcome.mixed_metadata and outcome.mixed_metadata.failed_inputs:
             raise ValueError("混录中的声音输入已失效。")
+        received = clock()
         for block in outcome.blocks:
             if block.rate != RATE or block.channels != 2 or block.sample_format.value != "i16":
                 raise ValueError("声音格式发生变化，请重新录制。")
@@ -166,7 +167,7 @@ def consume(stream, audio, stop, on_data, clock=time.monotonic, meter=None):
             audio.writeframesraw(pcm)
             if meter is not None:
                 meter.feed(pcm)
-            last = clock()
+            last = received
         if clock() - last > 4:
             raise ValueError("持续未收到声音数据，请检查回环设备和权限。")
         on_data(audio.tell(), last)
@@ -225,6 +226,7 @@ class Video:
         self.frames = 0
         self.origin = None
         self.started = time.monotonic()
+        self.epoch = time.time() - self.started
         self.process = subprocess.Popen(args, cwd=folder, creationflags=HIDDEN,
                                         stdin=subprocess.PIPE, stderr=subprocess.PIPE,
                                         stdout=subprocess.PIPE if preview else subprocess.DEVNULL)
@@ -245,8 +247,15 @@ class Video:
                     count = line.partition(b"=")[2].strip()
                     if count.isdigit():
                         self.frames = int(count)
-                        if self.frames and self.origin is None:
-                            self.origin = max(self.started, time.monotonic() - self.frames / FPS)
+                elif b"capture @" in line:
+                    # Integer microseconds stamped at the input, before fps, preview,
+                    # encoder buffering and asynchronous progress reporting.
+                    if self.origin is None:
+                        match = re.search(rb"\bn:\s*0\s+pts:\s*(\d+)", line)
+                        if match:
+                            stamp = int(match[1]) / 1_000_000 - self.epoch
+                            if self.started - 0.1 <= stamp <= time.monotonic() + 0.1:
+                                self.origin = stamp
                 elif not re.match(rb"^\w+=", line) and log.tell() < 65536:
                     log.write(line)
                     log.flush()
@@ -255,7 +264,7 @@ class Video:
         if self.process.poll() is not None:
             log = (self.folder / "video.log").read_text(errors="replace")
             raise ValueError("画面采集意外停止。" + ffmpeg_error(log))
-        if not self.frames and time.monotonic() - self.started > 12:
+        if (not self.frames or self.origin is None) and time.monotonic() - self.started > 12:
             raise ValueError("未收到画面，请检查设备权限、占用或视频格式。")
 
     def close(self):
@@ -321,7 +330,8 @@ def mux(ffmpeg, folder, destination, video, audio_start, samples, elapsed):
         args += ["-i", "audio.wav", "-map", "0:v", "-map", "1:a", "-af", align,
                  "-c:a", "aac", "-b:a", "192k"]
     args += ["-c:v", "copy", "-movflags", "+faststart", str(destination)]
-    p = subprocess.run(args, cwd=folder, capture_output=True, creationflags=HIDDEN)
+    p = subprocess.run(args, cwd=folder, capture_output=True, creationflags=HIDDEN,
+                       timeout=max(60, video.frames / FPS))
     if p.returncode:
         raise ValueError("封装失败。" + ffmpeg_error(p.stderr.decode(errors="replace")))
 
@@ -350,10 +360,12 @@ def record(data, ffmpeg, output, source, camera, targets, text, font, stop, noti
             if any(shutil.disk_usage(p).free < 16 * 1024 * 1024 for p in (folder, output.parent)):
                 raise ValueError("临时目录或输出目录空间不足。")
             if source != "audio":
-                video_args = [ffmpeg, "-hide_banner", "-v", "error", "-stdin", "-n",
+                filters = "settb=AVTB,showinfo@capture=checksum=0," + video_filters(folder, text, font)
+                video_args = [ffmpeg, "-hide_banner", "-nostats", "-stdin", "-n",
                               "-progress", "pipe:2", "-stats_period", "0.1",
+                              "-copyts", "-use_wallclock_as_timestamps", "1",
                               *inputs(platform.system(), source, camera, os.environ),
-                              *video_outputs(video_filters(folder, text, font), preview)]
+                              *video_outputs(filters, preview)]
             if stop.is_set():
                 raise ValueError("已取消录制。")
             with ExitStack() as stack:
@@ -363,21 +375,34 @@ def record(data, ffmpeg, output, source, camera, targets, text, font, stop, noti
                         stream = stack.enter_context(open_audio(api, targets))
                     except Exception:
                         raise ValueError("无法打开声音输入，请检查设备、共享模式或系统权限。") from None
-                if source != "audio":
-                    video = Video(video_args, folder, preview)
-                    stack.callback(video.close)
                 ready = False
 
                 def progress(count, now):
-                    nonlocal audio_start, samples, ready, elapsed
-                    if count and audio_start is None:
-                        audio_start = now - count / RATE
-                    if count:
+                    nonlocal video, audio_start, samples, ready, elapsed
+                    if count > samples:
+                        # PCM has no hardware PTS. During warm-up the least delayed
+                        # read gives the best estimate of sample zero on this clock.
+                        start = now - count / RATE
+                        if audio_start is None:
+                            audio_start = start
+                        elif not ready:
+                            audio_start = min(audio_start, start)
                         elapsed = now - audio_start
                     samples = count
+                    if source != "audio" and video is None:
+                        if targets and count < RATE // 10:
+                            return
+                        if stop.is_set():
+                            return
+                        video = Video(video_args, folder, preview)
+                        stack.callback(video.close)
                     if video:
                         video.check()
-                    if not ready and (not targets or count) and (not video or video.frames):
+                        if not video.frames or video.origin is None:
+                            return
+                        if targets and audio_start + samples / RATE <= video.origin:
+                            return
+                    if not ready and (not targets or count) and not stop.is_set():
                         notify("recording")
                         ready = True
 
@@ -387,6 +412,8 @@ def record(data, ffmpeg, output, source, camera, targets, text, font, stop, noti
                     while not stop.wait(0.05):
                         progress(0, time.monotonic())
                 notify("saving")
+            if source != "audio" and not ready:
+                raise ValueError("画面与所选声音尚未就绪，录制已停止。")
             if targets and not samples:
                 raise ValueError("未收到声音，请检查设备后重试。")
             if video:

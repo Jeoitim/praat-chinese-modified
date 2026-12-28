@@ -62,7 +62,7 @@ def target(name):
 
 
 def synthetic(*args):
-    return ["-re", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25:duration=8"]
+    return ["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25:duration=8,realtime"]
 
 
 class RecorderTests(unittest.TestCase):
@@ -131,6 +131,43 @@ class RecorderTests(unittest.TestCase):
                     self.assertEqual(audible(2.8), offset > seconds or seconds - offset > 2.8)
             with self.assertRaises(ValueError):
                 rec.audio_alignment(75, 0, 0, 0)
+
+    def test_flash_and_pulse(self):
+        # Both sources are driven by one deadline. The video opens deliberately
+        # late, and the encoded frame counter is not the capture timestamp.
+        class Pulse(FakeStream):
+            def read(self, frames, timeout_ms):
+                outcome = super().read(frames, timeout_ms)
+                value = 12000 if 75 < self.count <= 85 else 0
+                outcome.blocks[0].to_bytes = lambda: struct.pack("<hh", value, value) * frames
+                return outcome
+
+        with tempfile.TemporaryDirectory(prefix="同步 & ") as name:
+            data = Path(name)
+            (data / ".tmp").mkdir()
+            stop = threading.Event()
+            audio = Pulse(stop, 125, True)
+            out = data / "同步.mp4"
+            def source(*args):
+                deadline = time.time() + 1.5
+                return ["-f", "lavfi", "-i", "color=black:s=160x90:r=25:d=5,realtime,"
+                        f"drawbox=color=white:t=fill:enable='gte(time(0),{deadline})'"]
+            def notify(state):
+                if state == "recording":
+                    self.assertGreaterEqual(audio.count, 5)
+            rec.record(data, FF, out, "screen", None, [target("out")], "", None, stop, notify,
+                       inputs=source, api=audio, preview=rec.Preview())
+            def decode(*args):
+                return subprocess.check_output([FF, "-nostdin", "-v", "error", "-i", str(out),
+                                                *args, "-"], timeout=10)
+            pixels = decode("-an", "-vf", "scale=1:1", "-pix_fmt", "gray", "-f", "rawvideo")
+            pcm = decode("-vn", "-ac", "1", "-f", "s16le")
+            flash = next(i for i, v in enumerate(pixels) if v > 128) / rec.FPS
+            pulse = next(i for i, (v,) in enumerate(struct.iter_unpack("<h", pcm))
+                         if abs(v) > 3000) / rec.RATE
+            print(f"Flash {flash:.3f}s / pulse {pulse:.3f}s")
+            self.assertGreater(flash, 0)
+            self.assertAlmostEqual(flash, pulse, delta=0.080)
 
     def test_record(self):
         with tempfile.TemporaryDirectory(prefix="混录 & ") as name:
