@@ -183,7 +183,24 @@ with tempfile.TemporaryDirectory(prefix="界面 & ") as folder:
             control.confirm.invoke()
             levels.assert_called_once_with(kind, target)
             assert control.confirm.cget("state") == "disabled"
-        app.update()
+        app.switch("录制")
+        view = app.page
+        view.boxes[2].set("扬声器")
+        with (
+            patch.object(recorder, "record", side_effect=synthetic_screen),
+            patch.object(studio.messagebox, "askyesno", side_effect=(False, True)),
+            patch.object(app, "destroy") as destroy,
+        ):
+            view.toggle()
+            wait(app, lambda: view.preview_image is not None)
+            app.close()
+            assert not view.stop.is_set() and app.busy
+            app.close()
+            assert view.stop.is_set()
+            wait(app, lambda: destroy.called)
+            destroy.assert_called_once()
+            assert not app.busy and view.stop is None
+            assert view.preview_image is None and app.last_recording.suffix == ".mp4"
         assert not errors, errors
         app.close()
-print("PASS: hidden studio, mocked devices, meter, start/stop, selection, long GOP seek, recorded WAV, volume confirmation, page cleanup")
+print("PASS: hidden studio, mocked devices, meter, repeated start/stop, close after save, selection, long GOP seek, recorded WAV, volume confirmation, page cleanup")
