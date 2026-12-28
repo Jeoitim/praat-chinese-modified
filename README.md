@@ -160,13 +160,13 @@ Praat 修改版由 **jeoitim** 维护，直接 fork 自 **KasumiKitsune/praat-si
 
 - 部分旧 `H` / `Bei` 命令没有提供原始实现源码。本版用当前分析 API 重建兼容，并核对已有程序的数值输出。分析算法采用当前版本，结果可能与较早版本不同。
 - 需要实际音频素材、麦克风、摄像头或第三方程序的功能，尚未逐项人工验证。
-- 增强脚本已完成路径、文件操作、图形导出和外部工具的平台适配。增强工具共用随包 Python。三个平台的完整包均可使用内置 FFmpeg，无需另行安装。三平台共用 FFmpeg 6.1.7 的构建方案，许可和对应源码见 [第三方组件说明](THIRD_PARTY_NOTICES.md)。设备、权限与操作系统版本会影响可用功能。
+- 增强脚本已完成路径、文件操作、图形导出和外部工具的平台适配。增强工具共用随包 Python。三个平台的完整包均可使用内置 FFmpeg，无需另行安装。三平台使用同一来源的 FFmpeg 6.1.1 预编译库，许可和对应源码见 [第三方组件说明](THIRD_PARTY_NOTICES.md)。设备、权限与操作系统版本会影响可用功能。
 
 ## 7. 编译与平台支持
 
 ### 7.1 Windows x64
 
-构建完整包需要 Python 3 和 uv（当前验证版本 0.13.7）。Windows 另需 MinGW-w64 GCC（含 `mingw32-make`）和 Git for Windows。首次构建或更新影音依赖时，先用 Linux x64 或 WSL 在项目目录运行 `python3 tools/build_media_cli.py windows x64`，再在 PowerShell 中编译。
+构建完整包需要 Python 3 和 uv（当前验证版本 0.13.7）。Windows 另需 MinGW-w64 GCC（含 `mingw32-make`）和 Git for Windows。打包脚本会用 curl 获取并校验影音组件。可在 PowerShell 中编译。
 
 ```powershell
 .\build-windows.ps1

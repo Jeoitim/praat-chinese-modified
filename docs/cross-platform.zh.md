@@ -20,7 +20,7 @@
 
 ## 2. Windows
 
-准备 MinGW-w64 GCC、`mingw32-make` 与 Git for Windows。先在 Linux x64 或 WSL 中从项目目录执行 `python3 tools/build_media_cli.py windows x64`。这一步使用 Python 3、curl、tar、xz、make、pkg-config 和本机构建工具，脚本下载并校验 LLVM-MinGW 与 SDL2 开发包。Windows 打包读取 build/media/windows/x64。然后在 PowerShell 中运行以下命令。
+准备 MinGW-w64 GCC、`mingw32-make` 与 Git for Windows。请在 PowerShell 中运行以下命令。
 
 ```powershell
 .\build-windows.ps1
@@ -37,14 +37,14 @@ Debian / Ubuntu 的依赖示例：
 ```bash
 sudo apt-get update
 sudo apt-get install build-essential pkg-config python3 libgtk-3-dev \
-  libasound2-dev libpulse-dev libjack-jackd2-dev libfontconfig1-dev xdg-utils patchelf nasm curl libxcb1-dev libxcb-shm0-dev libxcb-shape0-dev libxcb-xfixes0-dev zlib1g-dev
+  libasound2-dev libpulse-dev libjack-jackd2-dev libfontconfig1-dev xdg-utils patchelf curl libdrm2 libxcb1 libxcb-shm0
 bash build-linux.sh
 ```
 
 Arch Linux 的依赖示例：
 
 ```bash
-sudo pacman -Syu --needed base-devel pkgconf python gtk3 alsa-lib libpulse jack2 fontconfig xdg-utils patchelf nasm curl libxcb zlib
+sudo pacman -Syu --needed base-devel pkgconf python gtk3 alsa-lib libpulse jack2 fontconfig xdg-utils patchelf curl libxcb libdrm
 bash build-linux.sh
 ```
 
@@ -54,7 +54,7 @@ bash build-linux.sh
 
 ## 4. macOS
 
-准备支持当前 Praat 源码的 Xcode、命令行工具、Python 3、pkg-config 与 nasm。打包时将分别构建两种架构的 FFmpeg 库和命令行工具。
+准备支持当前 Praat 源码的 Xcode、命令行工具、Python 3 与 curl。打包时分别安装两种架构的 FFmpeg 库和命令行工具。
 
 ```bash
 xcode-select -p
@@ -102,7 +102,7 @@ PRAAT_MAC_ARCHS=arm64 JOBS=4 bash build-macos.sh
 - Windows 使用随包 FFmpeg 的 gdigrab、DirectShow 与 WASAPI 共享回环。录制所选播放端点的声音，独占模式及受保护内容可能无法获取。没有“立体声混音”时仍可选择播放设备。“线路输入”是否能接收扬声器声音取决于布线与驱动。
 - Linux 使用 X11、V4L2 和 PipeWire 或 PulseAudio。原生 Wayland 屏幕录制尚未支持。系统音量需要 pactl，设置界面可使用 pavucontrol。音频库的 Linux x64 wheel 要求 glibc 2.28 或更高版本。
 - macOS 使用 AVFoundation，需确认屏幕或摄像头索引对应的设备。音频组件的二进制包要求 macOS 14 或更高版本，具体后端还受系统版本与授权限制。允许实际采集程序使用相应的屏幕、摄像头和麦克风权限。通用包分别装配 Apple Silicon 与 Intel 运行时。
-- Linux 和 macOS 完整包内置 FFmpeg，视频输出使用 libx264、AAC，文字水印使用 drawtext。系统声音与设备选择受本机驱动和权限限制。没有可用来源时请检查权限和共享模式，勿将另一支麦克风当作回环。
+- Linux 和 macOS 完整包内置 FFmpeg，视频输出使用 libx264、AAC，文字由 Pillow 渲染为透明水印后叠加。系统声音与设备选择受本机驱动和权限限制。没有可用来源时请检查权限和共享模式，勿将另一支麦克风当作回环。
 
 “播放与剪辑”使用 ffpyplayer 在窗口内播放。拖动后点击播放会从附近的关键帧解码，跳过定位点之前的画面和声音。高分辨率或关键帧间隔较长的文件可能仍需短暂等待。进度线表示当前位置，蓝色手柄标明选区，可直接输入起止秒数。视频片段转为 MP4 并保留音轨，纯音频片段导出首条音轨为 WAV。需要所有声音时，在“批量处理”选择“提取全部音轨”，多音轨文件分别编号保存。移除声音使用 MKV 以便直接复制视频流。批处理不会覆盖已有文件，单项失败后继续下一项。选文件夹时只处理本层，建议输出到新目录。
 
@@ -116,9 +116,9 @@ PRAAT_MAC_ARCHS=arm64 JOBS=4 bash build-macos.sh
 
 版本由 tools/bundle_runtime.py 固定为 CPython 3.14.10，依赖与哈希清单见 tools/runtime。升级依赖后按 requirements.txt 开头的命令重新生成锁文件并验证各目标。运行时由构建脚本生成，不提交本机环境。
 
-#### 三平台共享的 FFmpeg 构建
+#### 三平台共用的 FFmpeg 预编译组件
 
-工作台、ffpyplayer 4.5.4 和命令行工具使用同一套 FFmpeg 6.1.7 库。构建使用 tools/runtime/media-sources.txt 校验源码，tools/build_media.sh 统一配置编码器、滤镜与设备后端，tools/build_media_cli.py 负责安装和重定位。运行无需联网。更新版本或编译选项后重新构建相应架构的 build/media 目录。
+工作台、ffpyplayer 4.5.4 和命令行工具使用同一套 FFmpeg 6.1.1 库。tools/build_media_cli.py 固定 Bytedeco 的 6.1.1-1.5.10 GPL 发行包，打包时用 curl 下载并校验 SHA-256，仅解出当前平台需要的八个动态库、ffmpeg 和 ffprobe。无需 Java、Conda 或额外编译器。播放由 ffpyplayer 完成，完整包不再提供独立 ffplay。可用 PRAAT_MEDIA_CACHE 指定已下载的依赖目录，校验规则相同。
 
 Linux 和 macOS 的完整包在运行时目录使用 bin/ffmpeg。Linux 通过相对 RPATH 加载 packages/ffpyplayer.libs 中的库。macOS 分别生成 arm64 和 x64 工具并改写动态库引用，重签名后打包。Windows 从 packages/share/ffpyplayer/ffmpeg/bin 加载工具及 DLL。原 wheel 的 FFmpeg 二进制和专用编解码依赖均在打包阶段替换或移除。各系统仍需提供桌面、驱动、系统框架和基础运行库。
 

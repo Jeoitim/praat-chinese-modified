@@ -31,7 +31,7 @@ git pull --ff-only origin jeoitim-modified
 
 ### 3.2 构建并检查完整目录
 
-打包使用 uv 0.13.7 生成便携 CPython 3.14.10 与带哈希的锁定依赖。使用新输出目录，避免混入旧版程序和用户数据。首次构建或更新影音依赖时，先在 Linux x64 或 WSL 中执行 `python3 tools/build_media_cli.py windows x64`。
+打包使用 uv 0.13.7 生成便携 CPython 3.14.10 与带哈希的锁定依赖。使用新输出目录，避免混入旧版程序和用户数据。打包只下载校验指定的预编译影音组件，不在 Actions 编译 FFmpeg。
 
 ```powershell
 .\build-windows.ps1
@@ -65,6 +65,8 @@ gpl-3.0.txt
 
 普通分支推送及 PR 不触发完整构建。推送 `v*-jeoitim.*` tag 会统一启动发布流程，验证 tag、构建并测试三平台、生成源码与校验清单，最后创建草稿 Release；`-rc.*` tag 自动标记为候选版。跨平台构建工作流只供发布流程调用，避免同一 tag 在两个工作流重复编译。也可在 Actions 的 Prepare modified release 中手动指定已有 tag；已有的正式 release 不会被覆盖。
 
+Windows、Linux、项目源码和影音源码是必需附件。macOS 独立构建，不阻塞草稿和正式发布。若 macOS 缺少运行机或构建失败，可以重跑失败任务。成功后自动向同一版本补充通用包及独立的 .sha256 文件。也可手动运行 Prepare modified release，选择同一 tag 并勾选 mac_only，按需切换运行机。补传仅适用于允许追加附件的版本。遇到已有同名附件时不覆盖。若仓库启用了不可变发行，需在公开前等齐附件。
+
 使用自动发布流程时，不需要再执行下面的手动打包与创建草稿步骤。以下命令作为本地构建和手动发布的备用方式。
 
 下面示例使用 v7.0.03-jeoitim.3。若它已经存在，应选择下一修订号。
@@ -83,7 +85,7 @@ Compress-Archive -LiteralPath 'dist/PraatChineseModified-7.0.03-jeoitim.3' -Dest
 git archive --format=zip --prefix=PraatChineseModified-source/ "--output=$sourceZip" $releaseTag
 
 $mediaZip = Join-Path $releaseFolder 'PraatChineseModified-media-sources.zip'
-python tools/build_media_cli.py sources $mediaZip
+python tools/build_media_cli.py $mediaZip
 $checksumFile = Join-Path $releaseFolder 'SHA256SUMS.txt'
 $checksumLines = Get-FileHash -LiteralPath $runtimeZip,$sourceZip,$mediaZip -Algorithm SHA256 |
     ForEach-Object { $_.Hash.ToLowerInvariant() + '  ' + [System.IO.Path]::GetFileName($_.Path) }
