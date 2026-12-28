@@ -1,0 +1,293 @@
+"""Screen, camera and audio recorder by jeoitim. Original workflows by 贝先明、向柠."""
+from contextlib import ExitStack
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+import wave
+
+from media_io import HIDDEN, executable, ffmpeg_error, output_file
+
+RATE = 48000
+FPS = 25
+
+
+@dataclass(frozen=True)
+class Device:
+    label: str
+    key: str
+    number: int = 0
+
+
+def audio_devices(api, playback=False):
+    values = api.output_devices() if playback else api.input_devices()
+    result = {}
+    for target in values:
+        if not target.device_id:
+            continue
+        name = target.name or ("播放设备" if playback else "音频输入")
+        label = f"{len(result) + 1}  {name}"
+        result[label] = target
+    return result
+
+
+def video_devices(log, system):
+    result = []
+    section = None
+    for line in log.splitlines():
+        if system == "Darwin":
+            if "AVFoundation video devices" in line:
+                section = "video"
+            if "AVFoundation audio devices" in line:
+                section = "audio"
+            match = re.search(r"\[(\d+)\]\s+(.+)$", line)
+            if section == "video" and match:
+                result.append(Device(match[2].strip(), match[1]))
+            continue
+        if "DirectShow video devices" in line:
+            section = "video"
+        if "DirectShow audio devices" in line:
+            section = "audio"
+        if "Alternative name" in line:
+            continue
+        match = re.search(r'"(.+)"\s*(?:\((audio|video)\))?\s*$', line)
+        if match and (match[2] or section) == "video":
+            name = match[1]
+            result.append(Device(name, name, sum(d.key == name for d in result)))
+    return result
+
+
+def cameras(ffmpeg, system):
+    if system == "Linux":
+        return [Device(p.name, str(p)) for p in sorted(Path("/dev").glob("video[0-9]*"))]
+    if system not in ("Windows", "Darwin"):
+        raise ValueError("当前平台不支持视频采集。")
+    backend, dummy = ("dshow", "dummy") if system == "Windows" else ("avfoundation", "")
+    p = subprocess.run([executable(ffmpeg), "-hide_banner", "-nostdin", "-f", backend,
+                        "-list_devices", "true", "-i", dummy], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.PIPE, timeout=10, creationflags=HIDDEN)
+    log = p.stderr.decode("utf-8", "replace")
+    devices = video_devices(log, system)
+    if p.returncode and not (devices and (system == "Darwin" or "Immediate exit requested" in log
+                                         or "Error opening input" in log)):
+        raise ValueError("无法读取摄像头列表，请检查设备、访问权限和 FFmpeg。")
+    return devices
+
+
+def video_input(system, source, camera, env):
+    if source not in ("screen", "camera"):
+        raise ValueError("请选择画面来源。")
+    if (source == "camera" or system == "Darwin") and not camera:
+        raise ValueError("请先选择摄像头或屏幕。")
+    if system == "Windows":
+        if source == "camera":
+            return ["-f", "dshow", "-video_device_number", str(camera.number),
+                    "-i", "video=" + camera.key]
+        return ["-f", "gdigrab", "-framerate", str(FPS), "-i", "desktop"]
+    if system == "Darwin":
+        return ["-f", "avfoundation", "-framerate", "30", "-i", camera.key + ":none"]
+    if system == "Linux":
+        if source == "camera":
+            return ["-f", "v4l2", "-i", camera.key]
+        if env.get("XDG_SESSION_TYPE") == "wayland" or not env.get("DISPLAY"):
+            raise ValueError("屏幕录制需要 X11 会话，暂不支持原生 Wayland。")
+        return ["-f", "x11grab", "-framerate", str(FPS), "-i", env["DISPLAY"]]
+    raise ValueError("当前平台不支持视频录制。")
+
+
+def system_font():
+    fonts = [Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / name
+             for name in ("msyh.ttc", "simhei.ttf", "msyh.ttf")]
+    fonts += [Path("/System/Library/Fonts/PingFang.ttc"),
+              Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")]
+    for font in fonts:
+        if font.is_file():
+            return font
+    return None
+
+
+def video_filters(folder, text, font=None):
+    filters = ["pad=ceil(iw/2)*2:ceil(ih/2)*2", "fps=25"]
+    if text:
+        font = Path(font) if font else system_font()
+        if not font or not font.is_file():
+            raise ValueError("未找到中文黑体，请选择字体或留空水印。")
+        (folder / "watermark.txt").write_text(text, encoding="utf-8")
+        # Keep user content and drive letters out of filter syntax.
+        shutil.copyfile(font, folder / "face.ttf")
+        filters.append("drawtext=fontfile=face.ttf:textfile=watermark.txt:expansion=none:"
+                       "fontcolor=white@0.58:shadowcolor=black@0.22:shadowx=1:shadowy=1:"
+                       "fontsize=max(14\\,h/32):x=max(8\\,w-tw-w/40):y=h-th-h/24")
+    return ",".join(filters)
+
+
+def consume(stream, audio, stop, on_data, clock=time.monotonic):
+    audio.setparams((2, 2, RATE, 0, "NONE", ""))
+    last = clock()
+    while not stop.is_set():
+        outcome = stream.read(frames=960, timeout_ms=150)
+        if outcome.failure or outcome.reason.value in ("failure", "eof"):
+            raise ValueError("声音输入已断开，请检查设备和共享模式。")
+        if outcome.mixed_metadata and outcome.mixed_metadata.failed_inputs:
+            raise ValueError("混录中的声音输入已失效。")
+        for block in outcome.blocks:
+            if block.rate != RATE or block.channels != 2 or block.sample_format.value != "i16":
+                raise ValueError("声音格式发生变化，请重新录制。")
+            if audio.tell() + block.frames >= (2**32 - 44) // 4:
+                raise ValueError("WAV 即将达到 4 GB，请分段录制。")
+            audio.writeframesraw(block.to_bytes())
+            last = clock()
+        if clock() - last > 4:
+            raise ValueError("持续未收到声音数据，请检查回环设备和权限。")
+        on_data(audio.tell(), last)
+
+
+def open_audio(api, sources):
+    if len(sources) == 2 and sources[0].device_id == sources[1].device_id:
+        raise ValueError("不能重复选择同一输入。")
+    inputs = [t.with_gain(1 / len(sources)) for t in sources]
+    converter = api.OutputConverter(rate=RATE, channels=2, sample_format="i16", byte_order="little")
+    return api.capture(inputs if len(inputs) > 1 else inputs[0], output_converter=converter,
+                       silence_on_idle=True, allow_reroute=False, on_input_failure="fail",
+                       on_format_change="fail", overflow="fail", cleanup_timeout_ms=2000)
+
+
+class Video:
+    def __init__(self, args, folder):
+        self.folder = folder
+        self.frames = 0
+        self.origin = None
+        self.started = time.monotonic()
+        with (folder / "video.log").open("wb") as log:
+            self.process = subprocess.Popen(args, cwd=folder, creationflags=HIDDEN,
+                                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
+        self.reader = threading.Thread(target=self.read_progress, daemon=True)
+        self.reader.start()
+
+    def read_progress(self):
+        with self.process.stdout as progress:
+            for line in progress:
+                if line.startswith(b"frame="):
+                    self.frames = int(line.split(b"=")[1])
+                    if self.frames and self.origin is None:
+                        self.origin = max(self.started, time.monotonic() - self.frames / FPS)
+
+    def check(self):
+        if self.process.poll() is not None:
+            log = (self.folder / "video.log").read_text(errors="replace")
+            raise ValueError("画面采集意外停止。" + ffmpeg_error(log))
+        if not self.frames and time.monotonic() - self.started > 12:
+            raise ValueError("未收到画面，请检查设备权限、占用或视频格式。")
+
+    def close(self):
+        try:
+            if self.process.poll() is None:
+                try:
+                    self.process.stdin.write(b"q\n")
+                    self.process.stdin.flush()
+                except BrokenPipeError:
+                    pass
+            self.process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
+            raise ValueError("画面采集未能正常结束。")
+        finally:
+            self.process.stdin.close()
+            self.reader.join(timeout=2)
+
+
+def mux(ffmpeg, folder, destination, video, audio_start, audio_length):
+    if video.process.returncode or not video.frames:
+        raise ValueError("视频为空或未能正常收尾，请检查录制权限。")
+    duration = video.frames / FPS
+    args = [ffmpeg, "-nostdin", "-v", "error", "-n", "-i", "video.mkv"]
+    if audio_start is not None:
+        offset = (video.origin or video.started) - audio_start
+        available = audio_length - offset
+        if available < duration - 0.5 or available <= 0:
+            raise ValueError("声音和画面时长不一致，已保留分轨。")
+        align = (f"atrim=start={offset},asetpts=PTS-STARTPTS" if offset >= 0
+                 else f"adelay={round(-offset * 1000)}:all=1")
+        args += ["-i", "audio.wav", "-map", "0:v", "-map", "1:a", "-af",
+                 f"{align},apad,atrim=duration={duration}", "-c:a", "aac", "-b:a", "192k"]
+    args += ["-c:v", "copy", "-movflags", "+faststart", str(destination)]
+    p = subprocess.run(args, cwd=folder, capture_output=True, creationflags=HIDDEN)
+    if p.returncode:
+        raise ValueError("封装失败。" + ffmpeg_error(p.stderr.decode(errors="replace")))
+
+
+def record(data, ffmpeg, output, source, camera, targets, text, font, stop, notify,
+           *, api=None, inputs=video_input):
+    """Caller must explicitly approve capture. No devices opened by importing this module."""
+    output = Path(output).absolute()
+    if source == "audio" and not targets:
+        raise ValueError("请选择声音来源。")
+    if output.suffix.lower() != (".wav" if source == "audio" else ".mp4"):
+        raise ValueError("请选择正确的文件扩展名。")
+    if source != "audio":
+        ffmpeg = executable(ffmpeg)
+    if targets and api is None:
+        import capture_system_or_process_audio as api
+    with output_file(output) as partial:
+        folder = Path(tempfile.mkdtemp(prefix="record-", dir=data / ".tmp"))
+        video = audio_start = None
+        samples = 0
+        try:
+            if source != "audio":
+                video_args = [ffmpeg, "-hide_banner", "-v", "error", "-stdin", "-n",
+                              "-progress", "pipe:1", "-stats_period", "0.1",
+                              *inputs(platform.system(), source, camera, os.environ),
+                              "-an", "-vf", video_filters(folder, text, font), "-c:v", "libx264",
+                              "-preset", "veryfast", "-tune", "zerolatency", "-pix_fmt", "yuv420p", "video.mkv"]
+            with ExitStack() as stack:
+                if targets:
+                    audio = stack.enter_context(wave.open(str(folder / "audio.wav"), "wb"))
+                    try:
+                        stream = stack.enter_context(open_audio(api, targets))
+                    except Exception:
+                        raise ValueError("无法打开声音输入，请检查设备、共享模式或系统权限。") from None
+                if source != "audio":
+                    video = Video(video_args, folder)
+                    stack.callback(video.close)
+                ready = False
+
+                def progress(count, now):
+                    nonlocal audio_start, samples, ready
+                    if count and audio_start is None:
+                        audio_start = now - count / RATE
+                    samples = count
+                    if video:
+                        video.check()
+                    if not ready and (not targets or count) and (not video or video.frames):
+                        notify("recording")
+                        ready = True
+
+                if targets:
+                    consume(stream, audio, stop, progress)
+                else:
+                    while not stop.wait(0.05):
+                        progress(0, time.monotonic())
+                notify("saving")
+            if targets and not samples:
+                raise ValueError("未收到声音，请检查设备后重试。")
+            if video:
+                mux(ffmpeg, folder, partial, video, audio_start, samples / RATE)
+            else:
+                shutil.copyfile(folder / "audio.wav", partial)
+        except Exception as error:
+            recover = any(f.is_file() and f.stat().st_size > 44 for f in
+                          (folder / "audio.wav", folder / "video.mkv"))
+            if not recover:
+                shutil.rmtree(folder)
+            hint = str(error) if isinstance(error, (OSError, ValueError)) else "请检查所选设备及权限。"
+            if recover:
+                hint += f"\n临时分轨保存在 {folder}"
+            raise ValueError(hint) from None
+    shutil.rmtree(folder)
